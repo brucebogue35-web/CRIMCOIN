@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import backup, crypto, netguard, params
 from .chain import Blockchain
+from .community import Community
 from .core import Block, Transaction, ValidationError
 from .wallet import fmt
 
@@ -75,6 +76,7 @@ class Node:
         self.httpd = None
         from .peers import PeerTracker
         self.tracker = PeerTracker(self.chain.data_dir, log=log)
+        self.community = Community(self.chain.data_dir, log=self.log)
 
     def _hdrs(self):
         return self.tracker.headers(self.chain.height, self.public_url)
@@ -332,6 +334,7 @@ class Node:
         if self.backups:
             threading.Thread(target=self._backup_loop, daemon=True).start()
         threading.Thread(target=self._verify_loop, daemon=True).start()
+        threading.Thread(target=self.community.run, args=(self._stop,), daemon=True).start()
         self.log(f"{params.COIN_NAME} node v{params.VERSION} ({self.chain.network}) by "
                  f"{params.DEVELOPER}")
         self.log(f"  algorithm : {params.ALGORITHM}")
@@ -392,10 +395,13 @@ class Node:
         parts = [p for p in u.path.split("/") if p]
         c = self.chain
         if not parts:
+            self.community.view(h.client_address[0])
             return h._send(200, dashboard_html(), "text/html; charset=utf-8")
         route = parts[0]
         if route in ("favicon.svg", "favicon.ico"):
             return h._send(200, FAVICON, "image/svg+xml")
+        if route == "community":
+            return h._send(200, self.community.stats())
         if route == "info":
             return h._send(200, self.info())
         if route == "pool":

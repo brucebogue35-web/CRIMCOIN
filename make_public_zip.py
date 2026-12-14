@@ -13,7 +13,7 @@ def is_program_file(rel):
     if rest:
         return (top in ("crimcoin", "tests") and "/" not in rest
                 and rest.endswith((".py", ".html")))
-    return rel in ("LICENSE", "README.md", ".gitignore") or rel.endswith((".bat", ".py"))
+    return rel in ("LICENSE", "README.md", ".gitignore", "beginning.wav") or rel.endswith((".bat", ".py"))
 
 
 def build(root=ROOT):
