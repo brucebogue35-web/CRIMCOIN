@@ -664,7 +664,8 @@ class Pool:
                  max_submits_per_second=MAX_SUBMITS_PER_SECOND, algos=None, log=print, backup_dir=None):
         net = params.NETWORKS[net_name]
         self.net = net
-        self.algos = sorted(algos if algos is not None else params.ALGOS)
+        self.algos = sorted(a for a in (algos if algos is not None else params.ALGOS)
+                            if a in params.allowed_algos(net))
         ports = dict(ports or {})
         ports.setdefault(0, port)
         for a in self.algos:

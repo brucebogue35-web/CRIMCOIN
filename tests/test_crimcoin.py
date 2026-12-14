@@ -453,6 +453,13 @@ class AsicPool(unittest.TestCase):
         self.assertAlmostEqual(w[borrower.address] / (w[borrower.address] + w[lender.address]), 0.70, places=2)
         loans = http_json(url + "/pool")["loans"]
         self.assertEqual((loans[0]["lender"], loans[0]["borrower"]), (lender.address, borrower.address))
+        ks = http_json(url + "/api/v1/pool/crim-kheavyhash")              # tracker-site format
+        self.assertGreaterEqual(ks["pool"]["miners"], 1)
+        self.assertGreater(ks["pool"]["hashrate"], 0)
+        self.assertEqual((ks["pool"]["fee_percent"], ks["pool"]["payout_scheme"]), (1.0, "PPLNS"))
+        self.assertIn("last_block_at", ks["pool"])
+        self.assertEqual(http_json(url + "/api/v1/pool/crim-scrypt")["pool"]["miners"], 0)
+        self.assertTrue(http_json(url + "/api/stats")["pool"]["online"])
 
     def test_iceriver_big_job_and_wrong_job_id(self):
         stats = free_port()

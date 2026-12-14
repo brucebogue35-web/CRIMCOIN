@@ -392,8 +392,12 @@ class Blockchain:
             return n
 
     # ------------------------------------------------------------ mining
-    def block_template(self, miner_address: str, algo: int = 0) -> Block:
+    def block_template(self, miner_address: str, algo: int = None) -> Block:
+        if algo is None:
+            algo = params.allowed_algos(self.net)[0]
         with self.lock:
+            if not params.algo_allowed(self.net, algo, self.height + 1):
+                raise ValidationError(f"{params.ALGOS[algo].name} is not mined on this network")
             tmp = self.state.copy()
             chosen, fees = [], 0
             for t in sorted(self.mempool.values(), key=lambda t: (t.sender, t.nonce)):

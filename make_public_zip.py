@@ -12,7 +12,7 @@ def is_program_file(rel):
     top, _, rest = rel.partition("/")
     if rest:
         return (top in ("crimcoin", "tests") and "/" not in rest
-                and rest.endswith((".py", ".html")))
+                and rest.endswith((".py", ".html", ".svg")))
     return rel in ("LICENSE", "README.md", ".gitignore", "beginning.wav") or rel.endswith((".bat", ".py"))
 
 
@@ -28,7 +28,7 @@ def build(root=ROOT):
         raise SystemExit("These signed files are not program files. Move them out of the folder and sign "
                          "again:\n  " + "\n  ".join(stray))
     os.makedirs(os.path.join(root, "dist"), exist_ok=True)
-    out = os.path.join(root, "dist", f"CRIMCOIN_v{params.VERSION}_PUBLIC.zip")
+    out = os.path.join(root, "dist", f"CRIM_COIN_v{params.VERSION}_LATEST.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for rel in files + [release.CHECKSUMS, release.SIGNATURE]:
             z.write(os.path.join(root, rel), "CRIMCOIN/" + rel)

@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CRIM COIN dashboard</title><link rel="icon" href="/favicon.svg">
+<title>CRIM COIN dashboard</title><link rel="icon" href="/logo.svg">
 <style>
 :root{--bg:#07060f;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.12);--fg:#f6f3ff;--mut:#b4acd0;
 --gold:#ffc53d;--orange:#ff7a1a;--pink:#ff3d9a;--violet:#8b5cf6;--cyan:#22d3ee;--lime:#a3e635;--red:#ff4d4d}
@@ -12,7 +12,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,san
 .b3{width:420px;height:420px;background:var(--cyan);bottom:-180px;left:25%;animation-delay:-13s}
 @keyframes drift{to{transform:translate(80px,60px) scale(1.15)}}
 header{display:flex;align-items:center;gap:18px;padding:22px 26px;flex-wrap:wrap}
-.coin{width:76px;height:76px;flex:none;animation:spin 9s linear infinite;filter:drop-shadow(0 0 18px rgba(255,197,61,.7))}
+.coin{width:84px;height:84px;flex:none;filter:drop-shadow(0 0 18px rgba(255,197,61,.6))}
 @keyframes spin{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}
 h1{margin:0;font-size:44px;font-weight:900;letter-spacing:1px;line-height:1;
 background:linear-gradient(90deg,var(--gold),var(--orange),var(--pink),var(--violet),var(--cyan),var(--gold));background-size:300% 100%;
@@ -93,11 +93,9 @@ header{padding-top:58px}
 <canvas id="sky"></canvas><canvas id="confetti"></canvas>
 <button id="mute" type="button"></button>
 <header>
- <svg class="coin" viewBox="0 0 100 100"><defs><radialGradient id="cg" cx="35%" cy="30%"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc53d"/><stop offset="1" stop-color="#d97706"/></radialGradient></defs>
- <circle cx="50" cy="50" r="46" fill="url(#cg)" stroke="#fff7d6" stroke-width="3"/><circle cx="50" cy="50" r="36" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="4 4"/>
- <text x="50" y="66" text-anchor="middle" font-size="46" font-weight="900" font-family="Arial Black,Arial" fill="#7c2d12">C</text></svg>
- <div><h1>CRIM COIN</h1><div class="sub">Antminer &middot; IceRiver KS &middot; IceRiver AL &middot; IceRiver RX0 &middot; by Bruce Bogue</div></div>
- <div class="chips"><span class="chip"><span class="dot" id="ndot"></span><span id="nstate">Node</span></span>
+ <img class="coin" src="/logo.svg" alt="CRIM COIN logo">
+ <div><h1>CRIM COIN</h1><div class="sub">kHeavyHash &middot; IceRiver KS0, KS0 Pro, KS0 Ultra and KS series &middot; by Bruce Bogue</div></div>
+ <div class="chips"><a class="chip" href="/explorer" style="color:var(--gold);text-decoration:none">&#128269; Block explorer</a><span class="chip"><span class="dot" id="ndot"></span><span id="nstate">Node</span></span>
  <span class="chip"><span class="dot" id="pdot"></span><span id="pstate">Pool</span></span>
  <span class="chip" id="clock"></span></div>
 </header>
@@ -183,7 +181,7 @@ async function tick(){
  const P=p.running?p.pool:null;
  const t=[
   ['🧱','g1','Block height',i.height.toLocaleString(),blocks[0]?'last block '+ago(blocks[0].timestamp):'no blocks yet'],
-  ['🧊','g2','Algorithms mining',i.algos.filter(a=>a.blocks_recent).length+' of 4',i.algos.filter(a=>a.blocks_recent).map(a=>a.name).join(', ')||'none yet'],
+  ['🧊','g2','Algorithms mining',i.algos.filter(a=>a.blocks_recent).length+' of '+i.algos.length,i.algos.filter(a=>a.blocks_recent).map(a=>a.name).join(', ')||'none yet'],
   ['🤝','g4','Hashrate loans',P?p.loans.filter(l=>l.active).length:'pool off',P?'finder '+P.loan_finder_percent+'% / lender '+(100-P.loan_finder_percent)+'%':''],
   ['🎁','g3','Block reward',big(i.block_reward_fmt),'halving era '+(i.halving_era+1)],
   ['⏱️','g5','Average block time',avg===null?'—':avg.toFixed(1)+' s',gaps.length?'last '+gaps.length+' blocks':'needs 2+ blocks'],

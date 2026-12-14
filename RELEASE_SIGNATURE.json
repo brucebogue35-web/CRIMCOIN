@@ -1,8 +1,8 @@
 {
   "coin": "CRIM COIN",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "developer_address": "Sf8wfXeRfLgB6yEXnAEFP94QDDgi22WFuS",
   "public_key": "ffb5c9301907476d7cfe7a74d3e75d44fcfbea81f1d2775edd77d717683122a9",
-  "signature": "c53653e4e17f73dbe83663425631d023aeacfeb98f880630fdf773c0e78d366335a21f2105084f8a8cdb8c1c6d37e5543eea0bb4fda47543949771aaa3ba1204",
-  "checksums_sha256": "acf35056ff3fbc2fc4e3e0b1a3178ed0750c6ee5e50ef010a2358871f7b63143"
+  "signature": "5a56d2fbed1c004a76a683148ec72b2e139d8ff68e15a30e32062da0dfa460b3c20914f031d25f011f7461219a298c838680805e9bba139a8f9b958c96a0ed0e",
+  "checksums_sha256": "f78ac8864b22d945d31c1459a8b46fa79202f6456f48df54d7f97de6078c16f7"
 }

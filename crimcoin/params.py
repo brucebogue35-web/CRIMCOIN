@@ -8,9 +8,9 @@ Changing anything in this file creates a different (incompatible) network.
 
 COIN_NAME = "CRIM COIN"
 TICKER = "CRIM"
-ALGORITHM = "Scrypt + kHeavyHash + Blake3 + SHA512/256d"
+ALGORITHM = "kHeavyHash (IceRiver KS)"
 DEVELOPER = "Bruce Bogue"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 OWNER = "Bruce Bogue"                  # sole owner and developer of CRIM COIN
 
 # 1 CRIM = 100,000,000 grain (smallest unit)
@@ -94,8 +94,9 @@ ANCESTOR_WINDOW = (DIFFICULTY_WINDOW + 1) * len(ALGOS)
 class Network:
     """Main network or a test network. pow_limit[algo] is the EASIEST target a block may have."""
 
-    def __init__(self, name, pow_limit, share_min, share_start, retarget=True):
+    def __init__(self, name, pow_limit, share_min, share_start, retarget=True, only_algo=None):
         self.name = name
+        self.only_algo = only_algo         # (algorithm id, from height): after that height only it is accepted
         self.pow_limit = pow_limit
         self.share_min = share_min
         self.share_start = share_start
@@ -107,7 +108,12 @@ class Network:
 MAINNET = Network("mainnet",
                   {a.id: MAX_TARGET >> a.floor_bits for a in ALGOS.values()},
                   {a.id: a.share_min for a in ALGOS.values()},
-                  {a.id: a.share_start for a in ALGOS.values()})
+                  {a.id: a.share_start for a in ALGOS.values()},
+                  only_algo=(1, 1))
+# KHEAVYHASH ONLY - a CONSENSUS rule, chosen by Bruce on 14 Dec 2026. Every mainnet block after
+# genesis must be kHeavyHash (IceRiver KS). Scrypt, Blake3 and SHA512/256d blocks are refused, so
+# the much bigger Litecoin/Dogecoin, Alephium and Radiant ASIC farms cannot mine CRIM. Every
+# mainnet block mined so far is kHeavyHash, so no existing block is affected.
 # Regtest: blocks in a couple of hashes of any algorithm - used only by the automated tests.
 REGTEST = Network("regtest",
                   {a.id: MAX_TARGET >> 1 for a in ALGOS.values()},
@@ -116,6 +122,18 @@ REGTEST = Network("regtest",
                   retarget=False)
 
 NETWORKS = {"mainnet": MAINNET, "regtest": REGTEST}
+
+def algo_allowed(net, algo: int, height: int) -> bool:
+    if algo not in ALGOS:
+        return False
+    only = getattr(net, "only_algo", None)
+    return only is None or height < only[1] or algo == only[0]
+
+
+def allowed_algos(net):
+    """The algorithms a new block may use on this network."""
+    return [a for a in ALGOS if algo_allowed(net, a, 1 << 40)]
+
 
 def halving_era(height: int) -> int:
     """0 for blocks 1-2,103,840 (years 0-2), 1 for the next 2 years, and so on."""

@@ -376,6 +376,9 @@ def check_header(block: Block, ancestors, net: params.Network, now=None, check_p
     now = int(now if now is not None else time.time())
     if block.version & ~0xF00 != Block.BASE_VERSION or block.algo not in params.ALGOS:
         raise ValidationError("unknown block version or algorithm")
+    if not params.algo_allowed(net, block.algo, block.height):
+        raise ValidationError(f"{params.ALGOS[block.algo].name} blocks are not accepted on this network "
+                              f"(only {', '.join(params.ALGOS[a].name for a in params.allowed_algos(net))})")
     if block.nonce >= 1 << (8 * NONCE_BYTES[block.algo]):
         raise ValidationError("nonce too big for the algorithm")
     if block.prev_hash != parent.hash or block.height != parent.height + 1:

@@ -1,26 +1,24 @@
+<p align="center"><img src="crimcoin/logo.svg" width="220" alt="CRIM COIN logo"></p>
+
 # CRIM COIN (CRIM)
 
-**A proof-of-work coin for ASIC miners, with four algorithms.** Created by Bruce Bogue, Auckland, New Zealand. Version 2.1.0.
+**A kHeavyHash proof-of-work coin for IceRiver KS ASIC miners.** Created by Bruce Bogue, Auckland, New Zealand. Version 2.2.0.
 
-> **Early release.** So far only an IceRiver KS0 (kHeavyHash) has been tested on the live network. That miner currently gets a high share of rejected shares, although blocks are being found. Scrypt, Blake3 and SHA512/256d have not yet been tested with real miners.
+> **Early release.** Tested live with an IceRiver KS0. Since the latest pool update, fewer than 1 in 20 of its shares are rejected.
 
-## Algorithms and miners
+## Miners
 
-| Algorithm | Miners | Pool port |
-|---|---|---|
-| Scrypt | Antminer L-series, Mini Doge and other Scrypt ASICs | 3334 |
-| kHeavyHash | IceRiver KS0, KS0 Pro, KS0 Ultra, KS1, KS2, KS3, KS5, KS7 | 3335 |
-| Blake3 | IceRiver AL0, AL2 Lite, AL3 | 3336 |
-| SHA512/256d | IceRiver RX0 | 3337 |
+CRIM uses **kHeavyHash** only. It can be mined with the IceRiver KS family: **KS0, KS0 Pro, KS0 Ultra, KS1, KS2, KS3, KS5 and KS7**. Pool port: **3335**.
 
-IceRiver AE (Aleo) and XP0 (XPHash) miners cannot mine CRIM.
+From version 2.2.0 this is a network rule: nodes refuse any block after genesis that is not kHeavyHash. Scrypt (Antminer L, Mini Doge), Blake3 (IceRiver AL) and SHA512/256d (IceRiver RX0) miners cannot mine CRIM, nor can IceRiver AE or XP0.
 
 ## Coin facts
 
 | | |
 |---|---|
 | Ticker | CRIM |
-| Block time | About 30 seconds. Each algorithm has its own difficulty |
+| Algorithm | kHeavyHash |
+| Block time | About 30 seconds |
 | Maximum supply | 900,000,000,000,000 CRIM |
 | Starting block reward | 213,894,592.74469541 CRIM |
 | Halving | Every 2 years |
@@ -29,25 +27,30 @@ IceRiver AE (Aleo) and XP0 (XPHash) miners cannot mine CRIM.
 | Pool | PPLNS, 1% fee, 10,000 CRIM minimum payout |
 | Licence | MIT |
 
+## Install
+
+1. Download the release ZIP from [GitHub Releases](https://github.com/brucebogue35-web/CRIMCOIN/releases) and extract it (right-click, "Extract All...").
+2. Run `00_INSTALL_CRIM.bat`. It installs Python 3.12 if you don't have it (or opens the download page), checks the files are the official signed release, adds desktop shortcuts and opens the wallet manager.
+3. Create a wallet. Copy your CRIM address and back up the wallet file.
+
+Prefer to do it yourself? Install [Python 3.10 or newer](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and run `01_WALLET_MANAGER.bat`.
+
 ## Start mining
 
-You need Windows and [Python 3.10 or newer](https://www.python.org/downloads/) (tick "Add python.exe to PATH").
+Point your IceRiver KS miner at the pool:
 
-1. Download the release ZIP and extract it.
-2. Run `01_WALLET_MANAGER.bat` to create a wallet. Copy your CRIM address and back up the wallet file.
-3. Point your ASIC at the pool:
-
-| Miner | Pool URL |
-|---|---|
-| Scrypt | `stratum+tcp://118.82.186.227:3334` |
-| IceRiver KS | `stratum+tcp://118.82.186.227:3335` |
-| IceRiver AL | `stratum+tcp://118.82.186.227:3336` |
-| IceRiver RX0 | `stratum+tcp://118.82.186.227:3337` |
+- **Pool URL:** `stratum+tcp://118.82.186.227:3335`
 
 - **Worker:** `<your CRIM address>.rig1`
 - **Password:** `x`
 
 Write down your old pool settings before you change them.
+
+## Block explorer and stats
+
+- **Explorer:** http://118.82.186.227:29420/explorer - blocks, transactions, addresses and top holders. Every node has one at `/explorer`.
+- **Dashboard:** http://118.82.186.227:29420/
+- **Stats API (JSON):** `/api/stats` for the coin and pool, and `/api/v1/pools` for the pool endpoint in the format pool-tracking sites such as MiningBoard read.
 
 ## Lend hashrate (70 / 30)
 
@@ -59,10 +62,9 @@ Running a node helps CRIM. Your node checks every block against the rules for it
 
 **Basic node**
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/) and tick "Add python.exe to PATH".
-2. Download the release ZIP and extract it.
-3. Run `12_JOIN_NETWORK.bat`. It connects to the seed node at `http://118.82.186.227:29420` and opens your dashboard.
-4. Leave the "CRIM NODE" window open. The height on your dashboard should catch up with the network.
+1. Install CRIM as above (`00_INSTALL_CRIM.bat`).
+2. Run `12_JOIN_NETWORK.bat`, or the "CRIM Join Network" shortcut on your desktop. It connects to the seed node at `http://118.82.186.227:29420` and opens your dashboard.
+3. Leave the "CRIM NODE" window open. The height on your dashboard should catch up with the network.
 
 **Public node (helps more)**
 
@@ -104,4 +106,4 @@ Run `09_RUN_TESTS.bat`.
 
 ## Not yet available
 
-Website, block explorer listing on third-party sites and autostart at login.
+A separate website, listings on third-party sites and autostart at login.

@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRIM COIN block explorer</title><link rel="icon" href="/logo.svg">
+<style>
+:root{--bg:#07060f;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.12);--fg:#f6f3ff;--mut:#b4acd0;--gold:#ffc53d;--lime:#a3e635;--red:#ff6b6b;--cyan:#22d3ee}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+a{color:var(--gold);text-decoration:none}a:hover{text-decoration:underline}
+header{display:flex;align-items:center;gap:16px;padding:18px 22px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+header img{width:64px;height:64px}
+h1{margin:0;font-size:28px;font-weight:900;color:var(--gold)}
+.sub{color:var(--mut);font-size:13px}
+form{margin-left:auto;display:flex;gap:8px;flex:1 1 360px;max-width:560px}
+input{font:inherit;flex:1;min-width:0;background:rgba(0,0,0,.45);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button{font:inherit;font-weight:700;color:#111;background:var(--gold);border:0;border-radius:10px;padding:8px 16px;cursor:pointer}
+main{max-width:1200px;margin:auto;padding:18px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:hidden}
+.card h2{margin:0 0 12px;font-size:18px}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.tile{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}.tile .v{font-size:20px;font-weight:800;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+.scroll{overflow-x:auto}
+.mono{font-family:Consolas,monospace;font-size:12px}
+.kv{display:grid;grid-template-columns:minmax(130px,auto) 1fr;gap:6px 16px}
+.kv div:nth-child(odd){color:var(--mut)}.kv div{overflow-wrap:anywhere}
+.in{color:var(--lime)}.out{color:var(--red)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,197,61,.18);color:var(--gold)}
+.muted{color:var(--mut)}.err{color:var(--red)}
+.pager{display:flex;gap:10px;align-items:center;margin-top:12px}
+nav{display:flex;gap:16px;font-size:14px}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 0 30px}
+</style></head><body>
+<header>
+ <a href="#/"><img src="/logo.svg" alt="CRIM COIN logo"></a>
+ <div><h1>CRIM COIN explorer</h1><nav><a href="#/">Latest blocks</a><a href="#/rich">Top addresses</a><a href="/">Dashboard</a><a href="/api/stats">Stats API</a></nav></div>
+ <form id="f"><label for="q" class="sub" style="position:absolute;left:-9999px">Search</label><input id="q" placeholder="Block height, block hash, transaction ID or address" autocomplete="off"><button type="submit">Search</button></form>
+</header>
+<main id="m"><div class="card muted">Loading...</div></main>
+<footer>CRIM COIN &middot; by Bruce Bogue &middot; <a href="https://github.com/brucebogue35-web/CRIMCOIN">GitHub</a></footer>
+<script>
+const m=document.getElementById('m');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{const s=Math.max(0,Math.floor(Date.now()/1000-t));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'};
+const when=t=>new Date(t*1000).toLocaleString();
+const short=h=>h?esc(h.slice(0,10))+'&hellip;'+esc(h.slice(-6)):'';
+const A=a=>a?`<a class="mono" href="#/address/${esc(a)}">${esc(a)}</a>`:'<span class="muted">new coins</span>';
+const B=(h,label)=>`<a href="#/block/${esc(h)}">${esc(label??h)}</a>`;
+const T=id=>`<a class="mono" href="#/tx/${esc(id)}">${short(id)}</a>`;
+async function get(u){const r=await fetch(u);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('error '+r.status));return j}
+const fail=e=>{m.innerHTML=`<div class="card err">${esc(e.message||e)}</div>`};
+
+async function home(){
+ const [info,rec]=await Promise.all([get('/info'),get('/recent?count=50')]);
+ const algos=(info.algos||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.difficulty)}</td><td>${esc(Number(a.hashrate).toLocaleString())} H/s</td><td>${esc(a.blocks_recent)}</td></tr>`).join('');
+ m.innerHTML=`<div class="card"><div class="tiles">
+ <div class="tile"><div class="k">Height</div><div class="v">${esc(info.height)}</div></div>
+ <div class="tile"><div class="k">Supply</div><div class="v">${esc(info.supply_fmt)}</div></div>
+ <div class="tile"><div class="k">Block reward</div><div class="v">${esc(info.block_reward_fmt)}</div></div>
+ <div class="tile"><div class="k">Waiting transactions</div><div class="v">${esc(info.mempool)}</div></div></div></div>
+ <div class="card"><h2>Algorithms</h2><div class="scroll"><table><tr><th>Algorithm</th><th>Difficulty</th><th>Network hashrate</th><th>Blocks (last 240)</th></tr>${algos}</table></div></div>
+ <div class="card"><h2>Latest blocks</h2><div class="scroll"><table><tr><th>Height</th><th>Age</th><th>Algorithm</th><th>Transactions</th><th>Miner</th><th>Hash</th></tr>
+ ${rec.blocks.map(b=>`<tr><td>${B(b.height)}${b.dev_fee?' <span class="pill">dev fee</span>':''}</td><td>${ago(b.timestamp)}</td><td>${esc(b.algo_name)}</td><td>${esc(b.txs)}</td><td>${A(b.miner)}</td><td class="mono">${B(b.hash,b.hash.slice(0,16)+'…')}</td></tr>`).join('')}</table></div></div>`;
+}
+function txRows(txs,addr){
+ return `<div class="scroll"><table><tr><th>Transaction</th><th>Type</th><th>From</th><th>To</th><th>Amount (CRIM)</th>${addr?'<th>Change</th>':'<th>Fee</th>'}<th>Block</th><th>Age</th></tr>
+ ${txs.map(t=>`<tr><td>${T(t.txid)}</td><td>${esc(t.kind)}</td><td>${A(t.from)}</td><td>${A(t.to)}</td><td>${esc(t.amount_fmt)}</td>
+ ${addr?`<td class="${t.direction==='in'?'in':'out'}">${t.direction==='in'?'+':'&minus;'}${esc(t.change_fmt)}</td>`:`<td>${esc(t.fee_fmt)}</td>`}
+ <td>${B(t.height)}</td><td>${ago(t.timestamp)}</td></tr>`).join('')}</table></div>`;
+}
+async function block(k){
+ const b=await get('/xblock/'+encodeURIComponent(k));
+ m.innerHTML=`<div class="card"><h2>Block ${esc(b.height)}</h2><div class="kv">
+ <div>Hash</div><div class="mono">${esc(b.hash)}</div>
+ <div>Previous</div><div class="mono">${b.height>0?B(b.prev_hash):'(genesis)'}</div>
+ <div>Next</div><div class="mono">${b.next_hash?B(b.next_hash):'<span class="muted">none yet</span>'}</div>
+ <div>Time</div><div>${when(b.timestamp)} (${ago(b.timestamp)})</div>
+ <div>Confirmations</div><div>${esc(b.confirmations)}</div>
+ <div>Algorithm</div><div>${esc(b.algo_name)}</div>
+ <div>Difficulty</div><div>${esc(b.difficulty)}</div>
+ <div>Miner</div><div>${A(b.miner)}</div>
+ <div>Block reward</div><div>${esc(b.reward_fmt)} CRIM</div>
+ <div>Nonce</div><div class="mono">${esc(b.nonce)}</div>
+ <div>Merkle root</div><div class="mono">${esc(b.merkle)}</div></div>
+ <div class="pager">${b.height>0?B(b.height-1,'&larr; Previous block'):''}${b.next_hash?B(b.height+1,'Next block &rarr;'):''}</div></div>
+ <div class="card"><h2>Transactions (${b.txs.length})</h2>${txRows(b.txs)}</div>`;
+}
+async function tx(id){
+ const t=await get('/xtx/'+encodeURIComponent(id));
+ m.innerHTML=`<div class="card"><h2>Transaction</h2><div class="kv">
+ <div>ID</div><div class="mono">${esc(t.txid)}</div>
+ <div>Status</div><div>${t.status==='pending'?'Waiting to be mined':'Confirmed in block '+B(t.height)+' ('+esc(t.confirmations)+' confirmations)'}</div>
+ ${t.kind?`<div>Type</div><div>${esc(t.kind)}</div>`:''}
+ <div>From</div><div>${A(t.from)}</div><div>To</div><div>${A(t.to)}</div>
+ <div>Amount</div><div>${esc(t.amount_fmt)} CRIM</div><div>Fee</div><div>${esc(t.fee_fmt)} CRIM</div>
+ ${t.timestamp?`<div>Time</div><div>${when(t.timestamp)}</div>`:''}
+ ${t.memo?`<div>Memo</div><div>${esc(t.memo)}</div>`:''}</div></div>`;
+}
+async function address(a,page){
+ const d=await get('/address/'+encodeURIComponent(a)+'?page='+(page||0));
+ m.innerHTML=`<div class="card"><h2>Address ${d.is_developer?'<span class="pill">developer</span>':''}</h2>
+ <div class="mono" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(d.address)}</div><div class="tiles">
+ <div class="tile"><div class="k">Balance</div><div class="v">${esc(d.balance_fmt)}</div></div>
+ <div class="tile"><div class="k">Maturing</div><div class="v">${esc(d.immature_fmt)}</div></div>
+ <div class="tile"><div class="k">Total received</div><div class="v">${esc(d.total_received_fmt)}</div></div>
+ <div class="tile"><div class="k">Transactions</div><div class="v">${esc(d.tx_count)}</div></div></div></div>
+ <div class="card"><h2>Transactions</h2>${d.txs.length?txRows(d.txs,true):'<div class="muted">None yet.</div>'}
+ <div class="pager">${d.page>0?`<a href="#/address/${esc(a)}/${d.page-1}">&larr; Newer</a>`:''}<span class="muted">Page ${d.page+1} of ${d.pages}</span>${d.page+1<d.pages?`<a href="#/address/${esc(a)}/${d.page+1}">Older &rarr;</a>`:''}</div></div>`;
+}
+async function rich(){
+ const d=await get('/richlist');
+ m.innerHTML=`<div class="card"><h2>Top addresses</h2><p class="muted">Supply ${esc(d.supply_fmt)} CRIM across ${esc(d.addresses)} addresses. Maturing mining rewards are not counted.</p>
+ <div class="scroll"><table><tr><th>#</th><th>Address</th><th>Balance (CRIM)</th><th>Share of supply</th></tr>
+ ${d.top.map((r,i)=>`<tr><td>${i+1}</td><td>${A(r.address)}</td><td>${esc(r.balance_fmt)}</td><td>${esc(r.percent)}%</td></tr>`).join('')}</table></div></div>`;
+}
+async function route(){
+ const p=location.hash.replace(/^#\/?/,'').split('/').map(decodeURIComponent);
+ try{
+  if(p[0]==='block'&&p[1])await block(p[1]);
+  else if(p[0]==='tx'&&p[1])await tx(p[1]);
+  else if(p[0]==='address'&&p[1])await address(p[1],parseInt(p[2]||'0',10)||0);
+  else if(p[0]==='rich')await rich();
+  else await home();
+ }catch(e){fail(e)}
+ scrollTo(0,0);
+}
+document.getElementById('f').onsubmit=async e=>{
+ e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;
+ try{const r=await get('/search?q='+encodeURIComponent(q));location.hash='#/'+r.type+'/'+encodeURIComponent(r.id)}
+ catch(err){m.innerHTML=`<div class="card err">Nothing found for "${esc(q)}". Try a block height, block hash, transaction ID or address starting with S.</div>`}
+};
+addEventListener('hashchange',route);route();
+setInterval(()=>{if(!location.hash||location.hash==='#/')home().catch(fail)},30000);
+</script>
+</body></html>

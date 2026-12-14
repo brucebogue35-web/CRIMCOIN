@@ -11,10 +11,11 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import backup, crypto, netguard, params
+from . import backup, crypto, netguard, params, statsapi
 from .chain import Blockchain
 from .community import Community
 from .core import Block, Transaction, ValidationError
+from .explorer import Explorer
 from .wallet import fmt
 
 
@@ -77,6 +78,7 @@ class Node:
         from .peers import PeerTracker
         self.tracker = PeerTracker(self.chain.data_dir, log=log)
         self.community = Community(self.chain.data_dir, log=self.log)
+        self.explorer = Explorer(self.chain)
 
     def _hdrs(self):
         return self.tracker.headers(self.chain.height, self.public_url)
@@ -132,7 +134,7 @@ class Node:
         anc = c.window(c.tip.hash)
         from .core import active_algos
         out = []
-        for a in params.ALGOS.values():
+        for a in (params.ALGOS[i] for i in params.allowed_algos(c.net)):
             mine = [b for b in recent if b.algo == a.id][-31:]
             if len(mine) >= 2:
                 span = max(1, mine[-1].timestamp - mine[0].timestamp)
@@ -306,7 +308,7 @@ class Node:
                         g.inflight.release()
 
             def do_GET(self):
-                heavy = self.path.startswith("/template")
+                heavy = self.path.startswith(("/template", "/address", "/search", "/xtx", "/tx/", "/richlist"))
                 self._guarded(heavy, lambda: node._get(self))
 
             def do_POST(self):
@@ -400,6 +402,36 @@ class Node:
         route = parts[0]
         if route in ("favicon.svg", "favicon.ico"):
             return h._send(200, FAVICON, "image/svg+xml")
+        if route == "explorer":
+            return h._send(200, page_html(EXPLORER_FILE), "text/html; charset=utf-8")
+        if route == "logo.svg":
+            return h._send(200, page_html(LOGO_FILE), "image/svg+xml")
+        if route == "api":
+            return self._api(h, parts[1:])
+        if route == "address" and len(parts) == 2:
+            if not crypto.is_valid_address(parts[1]):
+                return h._send(400, {"error": "invalid address"})
+            try:
+                page = int(q.get("page", 0))
+            except ValueError:
+                page = 0
+            with c.lock:
+                return h._send(200, self.explorer.address(parts[1], page))
+        if route == "xblock" and len(parts) == 2:
+            with c.lock:
+                b = self.explorer.block(parts[1])
+            return h._send(200, b) if b else h._send(404, {"error": "block not found"})
+        if route == "xtx" and len(parts) == 2:
+            with c.lock:
+                t = self.explorer.tx(parts[1].lower())
+            return h._send(200, t) if t else h._send(404, {"error": "transaction not found"})
+        if route == "search":
+            with c.lock:
+                r = self.explorer.search(q.get("q", ""))
+            return h._send(200, r) if r else h._send(404, {"error": "nothing found"})
+        if route == "richlist":
+            with c.lock:
+                return h._send(200, self.explorer.richlist(50))
         if route == "community":
             return h._send(200, self.community.stats())
         if route == "info":
@@ -464,13 +496,58 @@ class Node:
             if not crypto.is_valid_address(addr):
                 return h._send(400, {"error": "template needs a valid ?address="})
             try:
-                algo = int(q.get("algo", 0))
+                algo = int(q.get("algo", params.allowed_algos(c.net)[0]))
             except ValueError:
                 algo = -1
-            if algo not in params.ALGOS:
-                return h._send(400, {"error": "algo must be 0 (Scrypt), 1 (kHeavyHash), 2 (Blake3) or 3 (SHA512/256d)"})
+            if not params.algo_allowed(c.net, algo, c.height + 1):
+                return h._send(400, {"error": "algo must be " + " or ".join(
+                    f"{a} ({params.ALGOS[a].name})" for a in params.allowed_algos(c.net))})
             return h._send(200, c.block_template(addr, algo).to_dict())
         return h._send(404, {"error": "unknown endpoint"})
+
+    def _public_host(self, h):
+        """The host miners and visitors use to reach this PC."""
+        host = urlparse(self.public_url or "").hostname or ""
+        if host and not netguard.Guard.is_local(host):
+            return host
+        asked = (h.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        if asked and len(asked) <= 100 and all(ch.isalnum() or ch in ".-:" for ch in asked):
+            return asked
+        return "127.0.0.1"
+
+    def _last_found_by_algo(self, pool):
+        out = {}
+        c = self.chain
+        for b in (pool or {}).get("blocks", []) if pool and pool.get("running") else []:
+            blk = c.blocks.get(b.get("hash"))
+            if blk is not None and b.get("status") != "orphaned":
+                out[blk.algo] = max(out.get(blk.algo, 0), int(b.get("found_at") or 0))
+        return out
+
+    def _api(self, h, parts):
+        host = self._public_host(h)
+        pub = urlparse(self.public_url or "")
+        if pub.hostname == host:
+            base = self.public_url.rstrip("/")
+        else:
+            asked = (h.headers.get("Host") or "").strip()
+            ok = asked and len(asked) <= 100 and all(ch.isalnum() or ch in ".-:[]" for ch in asked)
+            base = f"http://{asked if ok else host + ':' + str(self.port)}"
+        if parts == ["stats"]:
+            pool = self.pool_stats()
+            return h._send(200, statsapi.summary(self.info(), pool, host, base + "/explorer"))
+        if parts == ["v1", "pools"]:
+            return h._send(200, statsapi.index(base, params.allowed_algos(self.chain.net)))
+        if len(parts) == 3 and parts[:2] == ["v1", "pool"]:
+            algo = statsapi.find_algo(parts[2])
+            if algo is None or algo.id not in params.allowed_algos(self.chain.net):
+                return h._send(404, {"error": "use /api/v1/pools for the list"})
+            pool = self.pool_stats()
+            node_algo = next(a for a in self.info()["algos"] if a["id"] == algo.id)
+            with self.chain.lock:
+                last = self._last_found_by_algo(pool).get(algo.id)
+            return h._send(200, statsapi.pool_endpoint(algo, node_algo, pool, self.chain.height, host, last))
+        return h._send(404, {"error": "use /api/stats or /api/v1/pools"})
 
     def _post(self, h, data):
         parts = [p for p in urlparse(h.path).path.split("/") if p]
@@ -532,6 +609,13 @@ class Node:
 
 
 DASHBOARD_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
+EXPLORER_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "explorer.html")
+LOGO_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.svg")
+
+
+def page_html(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
 
 
 def dashboard_html():
