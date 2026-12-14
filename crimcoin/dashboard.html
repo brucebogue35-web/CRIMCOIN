@@ -1,0 +1,250 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRIM COIN dashboard</title><link rel="icon" href="/favicon.svg">
+<style>
+:root{--bg:#07060f;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.12);--fg:#f6f3ff;--mut:#b4acd0;
+--gold:#ffc53d;--orange:#ff7a1a;--pink:#ff3d9a;--violet:#8b5cf6;--cyan:#22d3ee;--lime:#a3e635;--red:#ff4d4d}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+#sky{position:fixed;inset:0;z-index:-1;pointer-events:none}
+.blob{position:fixed;border-radius:50%;filter:blur(90px);opacity:.35;z-index:-2;animation:drift 22s ease-in-out infinite alternate}
+.b1{width:520px;height:520px;background:var(--violet);top:-160px;left:-120px}
+.b2{width:460px;height:460px;background:var(--pink);top:30%;right:-160px;animation-delay:-7s}
+.b3{width:420px;height:420px;background:var(--cyan);bottom:-180px;left:25%;animation-delay:-13s}
+@keyframes drift{to{transform:translate(80px,60px) scale(1.15)}}
+header{display:flex;align-items:center;gap:18px;padding:22px 26px;flex-wrap:wrap}
+.coin{width:76px;height:76px;flex:none;animation:spin 9s linear infinite;filter:drop-shadow(0 0 18px rgba(255,197,61,.7))}
+@keyframes spin{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}
+h1{margin:0;font-size:44px;font-weight:900;letter-spacing:1px;line-height:1;
+background:linear-gradient(90deg,var(--gold),var(--orange),var(--pink),var(--violet),var(--cyan),var(--gold));background-size:300% 100%;
+-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 8s linear infinite}
+@keyframes flow{to{background-position:300% 0}}
+.sub{color:var(--mut);margin-top:6px}
+.chips{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--red);vertical-align:middle}
+.dot.on{background:var(--lime);box-shadow:0 0 0 0 rgba(163,230,53,.7);animation:ping 1.6s infinite}
+@keyframes ping{to{box-shadow:0 0 0 12px rgba(163,230,53,0)}}
+main{max-width:1240px;margin:auto;padding:0 18px 40px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;backdrop-filter:blur(8px);position:relative;overflow:hidden}
+.card h2{margin:0 0 12px;font-size:17px;display:flex;align-items:center;gap:8px}
+.tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.tile{border-radius:18px;padding:16px 18px;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.18);
+transition:transform .25s}
+.tile:hover{transform:translateY(-4px) scale(1.02)}
+.tile::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);
+transform:translateX(-100%);animation:shine 6s infinite}
+@keyframes shine{60%,100%{transform:translateX(100%)}}
+.tile .ic{font-size:26px}.tile .k{font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:.85}
+.tile .v{font-size:25px;font-weight:800;overflow-wrap:anywhere;line-height:1.2}
+.tile .s{font-size:12px;opacity:.8}
+.g1{background:linear-gradient(135deg,#ff9d00,#ff3d9a)}.g2{background:linear-gradient(135deg,#8b5cf6,#22d3ee)}
+.g3{background:linear-gradient(135deg,#00b894,#a3e635)}.g4{background:linear-gradient(135deg,#ff3d9a,#8b5cf6)}
+.g5{background:linear-gradient(135deg,#0ea5e9,#6366f1)}.g6{background:linear-gradient(135deg,#f43f5e,#ff9d00)}
+.g7{background:linear-gradient(135deg,#14b8a6,#3b82f6)}.g8{background:linear-gradient(135deg,#eab308,#22c55e)}
+.two{display:grid;gap:16px;grid-template-columns:1.25fr 1fr}
+@media(max-width:860px){.two{grid-template-columns:1fr}h1{font-size:34px}.chips{margin-left:0}}
+.bar{height:16px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cyan),var(--violet),var(--pink));
+background-size:200% 100%;animation:flow 3s linear infinite;transition:width 1s;min-width:6px}
+.bar.gold i{background:linear-gradient(90deg,var(--gold),var(--orange),var(--gold));background-size:200% 100%}
+.bar.lime i{background:linear-gradient(90deg,var(--lime),var(--cyan),var(--lime));background-size:200% 100%}
+.meta{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;gap:10px;flex-wrap:wrap}
+.prog{margin-bottom:14px}
+code{background:rgba(0,0,0,.55);padding:3px 8px;border-radius:7px;color:var(--gold);overflow-wrap:anywhere}
+.conn{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center}
+button{font:inherit;color:#111;background:linear-gradient(135deg,var(--gold),var(--orange));border:0;border-radius:10px;padding:6px 12px;font-weight:700;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+input{font:inherit;background:rgba(0,0,0,.45);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0;flex:1}
+.row{display:flex;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+.scroll{overflow-x:auto}
+.addr{font-family:Consolas,monospace;font-size:12px}
+.mbar{height:8px;border-radius:999px;background:linear-gradient(90deg,var(--pink),var(--gold));min-width:4px}
+.river{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px}
+.blk{flex:none;width:118px;border-radius:14px;padding:10px;text-align:center;position:relative;
+background:linear-gradient(160deg,rgba(139,92,246,.45),rgba(34,211,238,.25));border:1px solid rgba(255,255,255,.2);animation:pop .6s}
+.fam{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.famc{border-radius:18px;padding:16px;border:1px solid rgba(255,255,255,.2);position:relative;overflow:hidden}
+.famc h3{margin:0;font-size:20px}.famc .who{font-size:12px;opacity:.85;min-height:32px}
+.famc .row2{display:flex;justify-content:space-between;font-size:13px;margin-top:6px}
+.famc code{display:block;margin:8px 0 2px;color:#fff;background:rgba(0,0,0,.35);cursor:pointer}
+.a0{background:linear-gradient(135deg,#ff9d00,#ff3d9a)}.a1{background:linear-gradient(135deg,#0ea5e9,#8b5cf6)}
+.a2{background:linear-gradient(135deg,#10b981,#0ea5e9)}.a3{background:linear-gradient(135deg,#f43f5e,#8b5cf6)}
+.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;color:#fff}
+.blk.fee{background:linear-gradient(160deg,rgba(255,197,61,.55),rgba(255,61,154,.3))}
+.blk b{display:block;font-size:18px}.blk span{display:block;font-size:11px;color:var(--mut)}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+#chart{width:100%;height:170px;display:block}
+.empty{color:var(--mut);padding:10px 0}
+#pop{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%) scale(.5);opacity:0;pointer-events:none;z-index:20;
+background:linear-gradient(135deg,var(--gold),var(--pink),var(--violet));color:#fff;font-size:38px;font-weight:900;
+padding:26px 46px;border-radius:24px;white-space:nowrap;text-align:center;box-shadow:0 0 80px rgba(255,61,154,.7);transition:all .35s cubic-bezier(.2,1.6,.4,1)}
+#pop.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#pop small{display:block;font-size:16px;font-weight:600}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:19}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 0 30px}
+.ok{color:var(--lime)}.bad{color:var(--red)}
+</style></head><body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<canvas id="sky"></canvas><canvas id="confetti"></canvas>
+<header>
+ <svg class="coin" viewBox="0 0 100 100"><defs><radialGradient id="cg" cx="35%" cy="30%"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc53d"/><stop offset="1" stop-color="#d97706"/></radialGradient></defs>
+ <circle cx="50" cy="50" r="46" fill="url(#cg)" stroke="#fff7d6" stroke-width="3"/><circle cx="50" cy="50" r="36" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="4 4"/>
+ <text x="50" y="66" text-anchor="middle" font-size="46" font-weight="900" font-family="Arial Black,Arial" fill="#7c2d12">C</text></svg>
+ <div><h1>CRIM COIN</h1><div class="sub">Antminer &middot; IceRiver KS &middot; IceRiver AL &middot; IceRiver RX0 &middot; by Bruce Bogue</div></div>
+ <div class="chips"><span class="chip"><span class="dot" id="ndot"></span><span id="nstate">Node</span></span>
+ <span class="chip"><span class="dot" id="pdot"></span><span id="pstate">Pool</span></span>
+ <span class="chip" id="clock"></span></div>
+</header>
+<main>
+ <div class="tiles" id="tiles"></div>
+
+ <div class="card"><h2>🧊 ASIC families <span class="sub" style="margin:0;font-size:12px">each has its own difficulty &middot; click an address to copy it</span></h2>
+  <div class="fam" id="fams"></div></div>
+
+ <div class="two">
+  <div class="card"><h2>⛏️ Block river <span class="sub" style="margin:0;font-size:12px">newest first &middot; gold = hourly fee block</span></h2>
+   <div class="river" id="river"></div>
+   <h2 style="margin-top:8px">⏱️ Seconds between recent blocks <span class="sub" style="margin:0;font-size:12px">target <span id="tbt"></span> s</span></h2>
+   <canvas id="chart"></canvas></div>
+  <div class="card"><h2>🌈 Coin journey</h2>
+   <div class="prog"><div class="meta"><span>Coins mined of 900 trillion</span><span id="suppct"></span></div><div class="bar gold"><i id="supbar"></i></div><div class="meta"><span id="supply"></span></div></div>
+   <div class="prog"><div class="meta"><span>Until next halving</span><span id="halvtxt"></span></div><div class="bar"><i id="halvbar"></i></div><div class="meta"><span id="halvsub"></span></div></div>
+   <div class="prog"><div class="meta"><span>Until next hourly fee block</span><span id="feetxt"></span></div><div class="bar lime"><i id="feebar"></i></div><div class="meta"><span id="feesub"></span></div></div>
+  </div>
+ </div>
+
+ <div class="two">
+  <div class="card"><h2>🔌 Connect your ASIC</h2>
+   <div class="conn">
+    <span>Pool URL</span><span>the address on your miner's family card above</span><span></span>
+    <span>Worker</span><code>YOUR_ADDRESS.rig1</code><span></span>
+    <span>Password</span><code>x</code><span></span>
+    <span>Lend hashrate</span><code>loanto=THEIR_ADDRESS</code><span></span>
+   </div>
+   <div class="sub" id="loanrule" style="margin-top:6px"></div>
+   <div class="sub" id="poolstate" style="margin-top:10px"></div></div>
+  <div class="card"><h2>💰 Check a balance</h2>
+   <div class="row"><input id="addr" placeholder="Your address (starts with S)"><button onclick="bal()">Check</button></div>
+   <div id="balout" style="margin-top:12px"></div></div>
+ </div>
+
+ <div class="card"><h2>🤝 Hashrate loans</h2><div class="scroll"><table id="loans"></table></div></div>
+ <div class="card"><h2>🏆 Miners on the pool now</h2><div class="scroll"><table id="miners"></table></div></div>
+ <div class="two">
+  <div class="card"><h2>🎉 Blocks found by the pool</h2><div class="scroll"><table id="pblocks"></table></div></div>
+  <div class="card"><h2>💸 Latest pool payouts</h2><div class="scroll"><table id="pays"></table></div></div>
+ </div>
+</main>
+<footer>CRIM COIN &copy; 2026 Bruce Bogue &middot; every number here comes live from your own node and pool</footer>
+<div id="pop"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rate=h=>{const u=['H/s','kH/s','MH/s','GH/s','TH/s','PH/s'];let i=0;while(h>=1000&&i<5){h/=1000;i++}return h.toFixed(i?2:0)+' '+u[i]};
+const short=a=>a?a.slice(0,8)+'…'+a.slice(-6):'';
+const big=s=>{const m=String(s).match(/^([\d,]+)(\.\d+)?\s*(\w+)?$/);return m?m[1]+' '+(m[3]||''):s};
+const ago=t=>{const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'};
+const dur=s=>{s=Math.max(0,Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m ${s%60}s`};
+const get=async u=>{const r=await fetch(u,{cache:'no-store'});return r.json()};
+const rows=(head,body)=>'<tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+body.join('');
+function copy(id){navigator.clipboard&&navigator.clipboard.writeText($(id).textContent);toast('Copied!','')}
+let lastFound=null,lastHeight=null,firstRun=true;
+
+async function tick(){
+ let i,p,r;
+ try{[i,r]=await Promise.all([get('/info'),get('/recent?count=30')]);$('ndot').className='dot on';$('nstate').textContent='Node online'}
+ catch(e){$('ndot').className='dot';$('nstate').textContent='Node offline';$('poolstate').textContent='Cannot reach the node - start 02_START_NODE.bat.';return}
+ try{p=await get('/pool')}catch(e){p={running:false}}
+ $('pdot').className='dot'+(p.running?' on':'');$('pstate').textContent=p.running?'Pool running':'Pool off';
+ const T=i.target_block_time;$('tbt').textContent=T;
+ const blocks=r.blocks.filter(b=>b.height>0);
+ const gaps=[];for(let k=0;k<r.blocks.length-1;k++){if(r.blocks[k].height>0&&r.blocks[k+1]&&r.blocks[k+1].height>0)gaps.push(r.blocks[k].timestamp-r.blocks[k+1].timestamp)}
+ const avg=gaps.length?gaps.reduce((a,b)=>a+b,0)/gaps.length:null;
+ const P=p.running?p.pool:null;
+ const t=[
+  ['🧱','g1','Block height',i.height.toLocaleString(),blocks[0]?'last block '+ago(blocks[0].timestamp):'no blocks yet'],
+  ['🧊','g2','Algorithms mining',i.algos.filter(a=>a.blocks_recent).length+' of 4',i.algos.filter(a=>a.blocks_recent).map(a=>a.name).join(', ')||'none yet'],
+  ['🤝','g4','Hashrate loans',P?p.loans.filter(l=>l.active).length:'pool off',P?'finder '+P.loan_finder_percent+'% / lender '+(100-P.loan_finder_percent)+'%':''],
+  ['🎁','g3','Block reward',big(i.block_reward_fmt),'halving era '+(i.halving_era+1)],
+  ['⏱️','g5','Average block time',avg===null?'—':avg.toFixed(1)+' s',gaps.length?'last '+gaps.length+' blocks':'needs 2+ blocks'],
+  ['👷','g6','Miners on the pool',P?P.miners:'pool off',P?P.workers+' rig(s), '+rate(P.hashrate_estimate):'start 03_START_ASIC_POOL.bat'],
+  ['🏅','g7','Pool blocks found',P?P.blocks_found:'pool off',P?P.blocks_24h+' in last 24 h':''],
+  ['🌐','g8','Connected nodes',i.connected_nodes,i.mempool+' transaction(s) waiting']];
+ $('tiles').innerHTML=t.map(([ic,g,k,v,s])=>`<div class="tile ${g}"><div class="ic">${ic}</div><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+
+ const pa=P?Object.fromEntries(p.algos.map(a=>[a.id,a])):{};
+ $('fams').innerHTML=i.algos.map(a=>{const q=pa[a.id];const url=q?q.stratum:'stratum+tcp://<this PC>:'+a.port;
+  return `<div class="famc a${a.id}"><h3>${esc(a.name)}</h3><div class="who">${esc(a.miners)}</div>
+  <code title="click to copy" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.textContent);toast('Copied!','')">${esc(url)}</code>
+  <div class="row2"><span>Difficulty</span><b>${a.difficulty.toLocaleString(undefined,{maximumFractionDigits:2})}</b></div>
+  <div class="row2"><span>Network hashrate</span><b>${rate(a.hashrate)}</b></div>
+  <div class="row2"><span>On the pool</span><b>${q?q.workers+' rig(s) · '+rate(q.hashrate_estimate):'pool off'}</b></div>
+  <div class="row2"><span>Recent blocks</span><b>${a.blocks_recent}${a.last_block?' · last '+ago(a.last_block):''}</b></div></div>`}).join('');
+ $('river').innerHTML=blocks.length?blocks.slice(0,14).map(b=>`<div class="blk${b.dev_fee?' fee':''}" title="${esc(b.hash)}"><b>#${b.height}</b><span class="badge a${b.algo}">${esc(b.algo_name)}</span><span>${ago(b.timestamp)}</span><span>${esc(big(b.reward_fmt))}</span><span class="addr">${short(b.miner)}</span></div>`).join(''):'<div class="empty">No blocks mined yet. Point an ASIC at the pool to start.</div>';
+ drawChart(gaps.slice().reverse(),T);
+
+ $('suppct').textContent=i.supply_pct.toFixed(6)+'%';$('supbar').style.width=Math.min(100,i.supply_pct)+'%';$('supply').textContent=i.supply_fmt;
+ const nh=i.next_halving_height,iv=i.halving_interval,done=iv-(nh-(i.height+1));
+ $('halvtxt').textContent=(nh-i.height-1).toLocaleString()+' blocks';$('halvbar').style.width=(100*done/iv)+'%';
+ $('halvsub').textContent='at block '+nh.toLocaleString()+' (about '+dur((nh-i.height-1)*T)+' at target speed)';
+ const fi=i.dev_fee_interval,left=i.next_dev_fee_in;
+ $('feetxt').textContent=left+' blocks';$('feebar').style.width=(100*(fi-left)/fi)+'%';
+ $('feesub').textContent=i.dev_fee_fmt+' + '+i.network_fees_pending_fmt+' network fees saved so far';
+
+ $('poolstate').innerHTML=P?`<span class="ok">● Pool running</span> &middot; fee ${P.fee_percent}% &middot; minimum payout ${esc(P.min_payout_fmt)} &middot; paid so far ${esc(P.total_paid_fmt)}`:'<span class="bad">● The pool is not running.</span> Start 03_START_ASIC_POOL.bat.';
+ $('loanrule').textContent=P?`A loan gives ${P.loan_finder_percent}% of everything the lent hashrate earns to the address it is lent to, and ${100-P.loan_finder_percent}% to the miner lending it.`:'';
+ const ln=P?p.loans:[];
+ $('loans').innerHTML=ln.length?rows(['Lender','→ Lent to','Algorithm','Shares','Status'],ln.map(l=>`<tr><td class="addr">${short(l.lender)}</td><td class="addr">${short(l.borrower)}</td><td><span class="badge a${l.algo}">${esc(l.algo_name)}</span></td><td>${l.shares}</td><td>${l.active?'<span class="ok">● lending now</span>':'stopped '+ago(l.last_share)}</td></tr>`)):'<tr><td class="empty">No hashrate is on loan. Set your miner password to loanto=THEIR_ADDRESS to lend.</td></tr>';
+
+ const m=P?p.miner_list:[],top=Math.max(0.01,...m.map(x=>x.share_percent));
+ $('miners').innerHTML=m.length?rows(['#','Address','ASIC family','Rigs','Hashrate (estimate)','','Share','Unpaid'],m.map((x,k)=>`<tr><td>${['🥇','🥈','🥉'][k]||k+1}</td><td class="addr">${esc(x.address)}${x.lending_to?' 🤝':''}</td><td><span class="badge a${x.algo}">${esc(x.algo_name)}</span></td><td>${x.workers}</td><td>${rate(x.hashrate_estimate)}</td><td style="width:22%"><div class="mbar" style="width:${100*x.share_percent/top}%"></div></td><td>${x.share_percent}%</td><td>${esc(x.unpaid_fmt)}</td></tr>`)):'<tr><td class="empty">No ASIC is sending shares right now.</td></tr>';
+ const pb=P?p.blocks.slice(0,8):[];
+ $('pblocks').innerHTML=pb.length?rows(['Height','Algorithm','When','Reward','Status','Miners paid'],pb.map(b=>`<tr><td>#${b.height}</td><td>${esc(b.algo||'')}</td><td>${ago(b.found_at)}</td><td>${esc(big(b.reward_fmt))}</td><td>${esc(b.status)}</td><td>${b.miners_paid}</td></tr>`)):'<tr><td class="empty">The pool has not found a block yet.</td></tr>';
+ const py=P?p.payments.slice(0,8):[];
+ $('pays').innerHTML=py.length?rows(['To','Amount','When'],py.map(x=>`<tr><td class="addr">${short(x.address)}</td><td>${esc(big(x.amount_fmt))}</td><td>${x.time?ago(x.time):''}</td></tr>`)):'<tr><td class="empty">No payouts yet.</td></tr>';
+
+ if(!firstRun){
+  if(P&&lastFound!==null&&P.blocks_found>lastFound)celebrate('+'+(P.blocks_found-lastFound)+' block!','found by the CRIM pool');
+  else if(lastHeight!==null&&i.height>lastHeight)toast('New block #'+i.height,'');
+ }
+ lastFound=P?P.blocks_found:lastFound;lastHeight=i.height;firstRun=false;
+}
+
+function drawChart(g,T){
+ const c=$('chart'),d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*d;c.height=h*d;
+ const x=c.getContext('2d');x.scale(d,d);x.clearRect(0,0,w,h);
+ if(g.length<1){x.fillStyle='#b4acd0';x.font='13px Segoe UI';x.fillText('Needs at least 2 blocks.',4,20);return}
+ const max=Math.max(T*2,...g)*1.1,bw=w/g.length;
+ const ty=h-(T/max)*(h-18);x.setLineDash([5,5]);x.strokeStyle='rgba(255,255,255,.4)';x.beginPath();x.moveTo(0,ty);x.lineTo(w,ty);x.stroke();x.setLineDash([]);
+ g.forEach((v,k)=>{const bh=(v/max)*(h-18),gr=x.createLinearGradient(0,h-bh,0,h);
+  const hot=v>T*1.5,fast=v<T*.5;gr.addColorStop(0,hot?'#ff3d9a':fast?'#22d3ee':'#a3e635');gr.addColorStop(1,'#8b5cf6');
+  x.fillStyle=gr;const r=Math.min(6,bw/3);x.beginPath();x.roundRect(k*bw+bw*.15,h-bh,bw*.7,bh,[r,r,0,0]);x.fill()});
+ x.fillStyle='#fff';x.font='11px Segoe UI';x.fillText(T+' s target',4,ty-4);
+}
+
+function toast(a,b){const p=$('pop');p.innerHTML=esc(a)+(b?'<small>'+esc(b)+'</small>':'');p.style.fontSize='24px';p.classList.add('show');clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('show'),2200)}
+function celebrate(a,b){const p=$('pop');p.innerHTML=esc(a)+'<small>'+esc(b)+'</small>';p.style.fontSize='';p.classList.add('show');clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('show'),5000);burst()}
+
+/* confetti */
+const cf=$('confetti'),cx=cf.getContext('2d');let bits=[];
+function burst(){for(let k=0;k<180;k++)bits.push({x:innerWidth/2,y:innerHeight*.45,vx:(Math.random()-.5)*16,vy:Math.random()*-14-4,s:Math.random()*8+4,r:Math.random()*6,c:['#ffc53d','#ff3d9a','#8b5cf6','#22d3ee','#a3e635','#ff7a1a'][k%6],l:160})}
+/* twinkling stars */
+const sk=$('sky'),sx=sk.getContext('2d');const stars=Array.from({length:120},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.6+.3,p:Math.random()*6}));
+function frame(t){
+ sk.width=cf.width=innerWidth;sk.height=cf.height=innerHeight;
+ stars.forEach(s=>{sx.globalAlpha=.3+.7*Math.abs(Math.sin(t/1400+s.p));sx.fillStyle='#fff';sx.beginPath();sx.arc(s.x*innerWidth,s.y*innerHeight,s.r,0,7);sx.fill()});
+ bits=bits.filter(b=>b.l-->0);bits.forEach(b=>{b.x+=b.vx;b.y+=b.vy;b.vy+=.35;b.vx*=.99;b.r+=.1;cx.save();cx.translate(b.x,b.y);cx.rotate(b.r);cx.fillStyle=b.c;cx.fillRect(-b.s/2,-b.s/4,b.s,b.s/2);cx.restore()});
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+async function bal(){const a=$('addr').value.trim();if(!a)return;
+ try{const r=await get('/balance/'+encodeURIComponent(a));
+ $('balout').innerHTML=r.error?'<span class="bad">'+esc(r.error)+'</span>':`<div class="tile g3" style="margin:0"><div class="k">Spendable</div><div class="v">${esc(r.balance_fmt)}</div><div class="s">Maturing: ${esc(r.immature_fmt)}</div></div>`}
+ catch(e){$('balout').textContent='Cannot reach the node.'}}
+$('addr').addEventListener('keydown',e=>{if(e.key==='Enter')bal()});
+setInterval(()=>{$('clock').textContent='🕒 '+new Date().toLocaleTimeString()},1000);
+tick();setInterval(tick,5000);addEventListener('resize',tick);
+</script></body></html>
