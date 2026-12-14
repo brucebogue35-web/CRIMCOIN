@@ -1,0 +1,8 @@
+__pycache__/
+data/
+data_regtest/
+pool_data*/
+wallets/
+settings.json
+TEST_RESULTS.txt
+POOL_LOG.txt
