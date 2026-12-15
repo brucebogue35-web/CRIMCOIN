@@ -44,6 +44,8 @@ STRIKES_TO_BAN = 5              # dropped sessions from one IP within STRIKE_WIN
 STRIKE_WINDOW = 600
 BAN_SECONDS = 600
 HASHRATE_WINDOW = 600           # seconds of shares used for hashrate estimates
+HISTORY_EVERY = 30              # seconds between samples of the pool's hashrate and reject rate
+HISTORY_POINTS = 240            # about two hours of samples
 JOB_REFRESH_SECONDS = 20
 JOBS_KEPT = 16
 # IceRiver KS miners work through their share of the nonces in a few seconds and then send the same
@@ -82,23 +84,13 @@ def stratum_prevhash(prev_hash: str) -> str:
 
 
 # ============================================================================ accounting
-# Hashrate loans: a miner who logs in with the password  loanto=<CRIM address>  lends their hashrate.
-# Of everything those shares earn, LOAN_FINDER_PERCENT goes to that address (the finder the hashrate
-# is lent to) and the rest to the miner lending it.
-LOAN_FINDER_PERCENT = 70
 BLOCK_UNIT = 1 << 32           # PPLNS weight of one whole block's worth of work, for every algorithm
 
 
-def loan_from_password(pw):
-    """The address in "loanto=S..." (also loan=, loanto:), alone or among other words."""
-    for part in str(pw or "").replace(";", ",").replace(" ", ",").split(","):
-        part = part.strip()
-        low = part.lower()
-        for key in ("loanto=", "loanto:", "loan=", "loan:"):
-            if low.startswith(key):
-                cand = part[len(key):].strip()
-                return cand if crypto.is_valid_address(cand) else ""
-    return ""
+def solo_from_password(pw):
+    """True when the password has the word "solo" (alone or among other words)."""
+    words = str(pw or "").replace(";", ",").replace(" ", ",").split(",")
+    return any(w.strip().lower() in ("solo", "mode=solo", "m=solo") for w in words)
 
 
 def referrer_from_password(pw):
@@ -106,7 +98,7 @@ def referrer_from_password(pw):
     alone or among other words like "x,ref=S...". A password that is just an address also counts."""
     for part in str(pw or "").replace(";", ",").replace(" ", ",").split(","):
         part = part.strip()
-        if part.lower().startswith(("loan", "loanto")):
+        if part.lower().startswith("loan"):     # an old loanto= setting is not a referrer
             continue
         if part[:4].lower() in ("ref=", "ref:"):
             part = part[4:].strip()
@@ -323,13 +315,14 @@ class PoolLedger:
                     break
         return weights
 
-    def credit_block(self, height, block_hash, reward, net_diff, finder):
-        """Split a found block's reward (minus the pool fee) over the PPLNS window."""
+    def credit_block(self, height, block_hash, reward, net_diff, finder, solo_weights=None):
+        """Split a found block's reward (minus the pool fee) over the PPLNS window.
+        A solo block is not shared with the window: solo_weights says who gets it."""
         with self.lock:
             if any(p["hash"] == block_hash for p in self.pending) or \
                     any(b.get("hash") == block_hash for b in self.blocks):
                 return None                        # already counted
-            weights = self.window_weights(net_diff)
+            weights = solo_weights or self.window_weights(net_diff)
             fee = reward * self.fee_bp // 10_000
             share_out = reward - fee
             total_w = sum(weights.values())
@@ -342,7 +335,7 @@ class PoolLedger:
             kept = reward - sum(credits.values())              # pool fee + rounding dust
             rec = {"height": height, "hash": block_hash, "reward": reward, "finder": finder,
                    "found_at": int(time.time()), "status": "immature", "credits": credits,
-                   "pool_kept": kept}
+                   "pool_kept": kept, "solo": bool(solo_weights)}
             self.pending.append(rec)
             self.blocks.appendleft(dict({k: v for k, v in rec.items() if k != "credits"}, miners_paid=len(credits)))
             self.totals["blocks_found"] += 1
@@ -470,7 +463,7 @@ class Session:
         self.pool, self.sock, self.ip = pool, sock, ip
         self.algo = algo
         self.protocol = params.ALGOS[algo].protocol
-        self.loans = {}                    # address -> who it lends its hashrate to (password loanto=)
+        self.solo = set()                  # addresses mining solo (password "solo")
         self.big_job = False
         self.use_extranonce = True
         self.duplicates = 0
@@ -492,6 +485,8 @@ class Session:
         self.last_retarget = time.time()
         self.shares_since_retarget = 0
         self.valid = self.invalid = self.stale = 0
+        self.wstats = {}                   # "address.worker" -> [accepted, rejected, stale, duplicate]
+        self.cur_login = None              # the worker the share being judged belongs to
         self.invalid_streak = 0
         self.submits = collections.deque()
         self.connected_at = time.time()
@@ -525,6 +520,13 @@ class Session:
             self.outq.put_nowait(None)
         except queue.Full:
             pass
+
+    def count(self, kind, login=None):
+        """Add one to this worker's tally. kind: 0 accepted, 1 rejected, 2 stale, 3 duplicate."""
+        key = login or self.cur_login or (next(iter(self.workers), None))
+        if key is None:
+            return
+        self.wstats.setdefault(key, [0, 0, 0, 0])[kind] += 1
 
     def send(self, obj):
         if not self.alive:
@@ -708,7 +710,11 @@ class Pool:
         self.payout_note = ""         # why payouts are waiting, for miners to see
         self.payout_blocked = False
         self.worker_shares = collections.defaultdict(collections.deque)   # (algo, worker) -> (time, hashes)
-        self.loans = {}                # (lender, borrower) -> loan statistics
+        # share tallies of workers that have disconnected: (algo, worker) -> [accepted, rejected, stale, duplicate]
+        self.worker_totals = collections.defaultdict(lambda: [0, 0, 0, 0])
+        self.history = collections.deque(maxlen=HISTORY_POINTS)   # (time, hashrate, accepted, rejected) samples
+        self.history_at = 0.0
+        self.solo_workers = set()          # (algo, "address.worker") currently mining solo
         self.started = time.time()
         self.stopping = threading.Event()
         self.servers = {}
@@ -754,8 +760,6 @@ class Pool:
                      f"(e.g. stratum+tcp://{lan_ip}:{self.cfg['ports'].get(1, 3335)} for an IceRiver KS)")
         except OSError:
             pass
-        self.log(f"[pool] hashrate loans: password loanto=<address> -> {LOAN_FINDER_PERCENT}% to that address, "
-                 f"{100 - LOAN_FINDER_PERCENT}% to the miner lending it")
         if self.address == params.DEVELOPER_ADDRESS:
             self.log("[pool] NOTE: the pool wallet is the developer wallet. It works, but a separate "
                      "pool wallet keeps pool money apart from your fees.")
@@ -832,6 +836,11 @@ class Pool:
             s.alive = False
             if self.sessions.pop(s.id, None) is not None:
                 self.per_ip[s.ip] -= 1
+                for login, t in s.wstats.items():       # keep the tallies after the miner disconnects
+                    mine = self.worker_totals[(s.algo, login if "." in login else f"{login}.default")]
+                    for k in range(4):
+                        mine[k] += t[k]
+                s.wstats = {}
                 if self.per_ip[s.ip] <= 0:
                     del self.per_ip[s.ip]
             if s.extranonce is not None:
@@ -898,9 +907,10 @@ class Pool:
             ref = referrer_from_password(pw)
             if ref and ref != addr:
                 s.refs[addr] = ref
-            borrower = loan_from_password(pw)
-            if borrower and borrower != addr:
-                s.loans[addr] = borrower
+            if solo_from_password(pw):
+                s.solo.add(addr)
+            else:
+                s.solo.discard(addr)
             s.reply(mid, True)
             if s.protocol == "kaspa":
                 if s.use_extranonce:
@@ -908,8 +918,7 @@ class Pool:
             elif s.protocol == "alephium":
                 s.send({"id": None, "method": "mining.set_extranonce", "params": [format(s.extranonce, "04x")]})
             self.log(f"[pool] {params.ALGOS[s.algo].name} miner connected: {addr[:10]}...{addr[-4:]}.{worker} "
-                     f"from {s.ip}" + (f" (lending hashrate to {borrower[:10]}...{borrower[-4:]})"
-                                      if s.loans.get(addr) else ""))
+                     f"from {s.ip}" + (" SOLO" if addr in s.solo else ""))
             self._send_job(s, clean=True)
             return
         if method == "mining.suggest_difficulty":
@@ -947,6 +956,11 @@ class Pool:
             return
         al = params.ALGOS[s.algo]
         target = max(diff_to_target(s.diff, al.diff1), job.target)   # never harder than the block itself
+        if s.protocol == "kaspa":
+            # IceRiver KS firmware rounds the difficulty down to a power of two, so send and
+            # judge exactly that, or its shares in between are rejected.
+            whole = 2.0 ** math.floor(math.log2(target_to_diff(target, al.diff1)))
+            target = diff_to_target(whole, al.diff1)
         for jid in list(s.job_target):
             if jid in self.jobs[s.algo]:
                 s.job_target[jid] = max(s.job_target[jid], target)
@@ -995,6 +1009,7 @@ class Pool:
 
         def bad(code, why):
             s.invalid += 1
+            s.count(1)
             s.invalid_streak += 1
             if s.invalid <= 10 or (code == 23 and s.invalid <= 300):   # enough to see a pattern
                 self.log(f"[pool] share REJECTED from {s.ip} ({params.ALGOS[s.algo].name}): {why} | "
@@ -1018,11 +1033,14 @@ class Pool:
         if addr is None and s.protocol != "bitcoin" and len(s.workers) == 1:
             addr = next(iter(s.workers.values()))          # some firmware sends only the address
             login = next(iter(s.workers))
+        if addr is not None:
+            s.cur_login = login
         if addr is None:
             return bad(24, "worker not authorised")
         job = self.jobs[algo].get(job_id)
         if job is None or job_id not in s.job_target:
             s.stale += 1
+            s.count(2)
             return s.reply(mid, False, [21, "stale job"])
         try:
             if s.protocol == "bitcoin":
@@ -1063,6 +1081,7 @@ class Pool:
                 j.seen.add(key)
             if dup:
                 s.duplicates += 1                  # harmless repeat: ignored, never counts toward a drop
+                s.count(3)
                 if s.duplicates <= 3:
                     self.log(f"[pool] duplicate share from {s.ip} ({params.ALGOS[s.algo].name}) ignored")
             return dup
@@ -1094,6 +1113,7 @@ class Pool:
         # ---- valid share
         work = target_to_work(share_target)
         s.valid += 1
+        s.count(0, login)
         s.invalid_streak = 0
         s.last_share_at = now
         s.shares_since_retarget += 1
@@ -1106,18 +1126,10 @@ class Pool:
         # PPLNS weight: the share's work as a fraction of one block of ITS algorithm, so a KS0 share
         # and an Antminer share are compared fairly.
         weight = max(1, work * BLOCK_UNIT // max(1, self.net_work[algo]))
-        borrower = s.loans.get(addr)
-        if borrower:
-            to_borrower = weight * LOAN_FINDER_PERCENT // 100
-            self.ledger.add_share(borrower, to_borrower, BLOCK_UNIT)
-            self.ledger.add_share(addr, weight - to_borrower, BLOCK_UNIT)
-            with self.lock:
-                ln = self.loans.setdefault((addr, borrower), {"lender": addr, "borrower": borrower,
-                                                              "algo": algo, "since": int(now), "shares": 0})
-                ln["shares"] += 1
-                ln["last_share"] = int(now)
-                ln["algo"] = algo
-        else:
+        solo = addr in s.solo
+        with self.lock:
+            (self.solo_workers.add if solo else self.solo_workers.discard)((algo, worker))
+        if not solo:                           # solo work never enters the shared PPLNS window
             self.ledger.add_share(addr, weight, BLOCK_UNIT)
         if s.valid == 1:
             self.log(f"[pool] first share ACCEPTED from {addr[:10]}...{addr[-4:]} ({params.ALGOS[algo].name}) - mining works")
@@ -1125,7 +1137,7 @@ class Pool:
             self.log(f"[pool] new miner: {addr[:10]}...{addr[-4:]} ({params.ALGOS[algo].name})")
         s.reply(mid, True)
         if h <= job.target:
-            self._found_block(b, borrower or addr)
+            self._found_block(b, addr, {addr: 100} if solo else None)
         self._retarget(s, now)
 
     def _retarget(self, s, now):
@@ -1152,7 +1164,7 @@ class Pool:
             s.diff = new
             self._send_job(s, clean=False)
 
-    def _found_block(self, b, finder):
+    def _found_block(self, b, finder, solo_weights=None):
         try:
             r = http_json(self.node + "/submit", b.to_dict(), timeout=15)
         except Exception as e:
@@ -1169,10 +1181,10 @@ class Pool:
         if not r.get("accepted"):
             self.log(f"[pool] block {b.height} not accepted: {r}")
             return
-        self._credit(b, finder)
+        self._credit(b, finder, solo_weights)
         self.refresh_job(force=True)
 
-    def _credit(self, b, finder):
+    def _credit(self, b, finder, solo_weights=None):
         # only the block's first transaction is the miner's reward. (The hourly developer +
         # network fee payment is a second coinbase and is never shared out, even if the pool
         # wallet happens to be the developer's.)
@@ -1181,7 +1193,7 @@ class Pool:
         if reward <= 0:
             self.log(f"[pool] block {b.height} does not pay the pool wallet - not shared out")
             return
-        rec = self.ledger.credit_block(b.height, b.hash, reward, BLOCK_UNIT, finder)
+        rec = self.ledger.credit_block(b.height, b.hash, reward, BLOCK_UNIT, finder, solo_weights)
         if rec is not None:
             rec_algo = params.ALGOS[b.algo].name
             with self.ledger.lock:
@@ -1189,7 +1201,8 @@ class Pool:
                     if x.get("hash") == b.hash:
                         x["algo"] = rec_algo
             self.log(f"[pool] BLOCK FOUND! height {b.height} by {rec_algo} {b.hash[:16]}... reward {fmt(reward)} "
-                     f"(found by {finder[:10]}...) - {len(rec['credits'])} miner(s) share it")
+                     f"(found by {finder[:10]}...) - "
+                     + ("SOLO block" if solo_weights else f"{len(rec['credits'])} miner(s) share it"))
 
     # ---------------------------------------------------------------- jobs from the node
     def refresh_job(self, force=False):
@@ -1260,7 +1273,7 @@ class Pool:
                 self.log(f"[pool] {params.ALGOS[s.algo].name} {name} ({s.ip}) last {int(now - s.summary_at) // 60} min: "
                          f"{acc} accepted ({100 * acc // total}%), {dup} duplicate, {rej} rejected, {stl} stale"
                          + (f", {s.relabelled} with a wrong job number fixed" if s.relabelled else "")
-                         + f" | share difficulty {s.diff:g}")
+                         + f" | share difficulty {s.sent_diff or s.diff:g}")
                 s.summary_at, s.summary_counts = now, (s.valid, s.duplicates, s.invalid, s.stale)
         for s in sessions:
             idle_after = 180.0 if s.steady else max(30.0, 3 * self.cfg["share_seconds"])
@@ -1464,29 +1477,88 @@ class Pool:
                 rates[w] = (sum(d for _, d in dq) / span, dq[-1][0])
         return rates
 
+    def _worker_tallies(self):
+        """(algo, worker) -> [accepted, rejected, stale, duplicate], disconnected and connected miners together."""
+        with self.lock:
+            out = {k: list(v) for k, v in self.worker_totals.items()}
+            for s in list(self.sessions.values()):
+                for login, t in list(s.wstats.items()):
+                    mine = out.setdefault((s.algo, login if "." in login else f"{login}.default"), [0, 0, 0, 0])
+                    for k in range(4):
+                        mine[k] += t[k]
+        return out
+
+    @staticmethod
+    def _reject_percent(t):
+        total = t[0] + t[1] + t[2]
+        return round(100.0 * (t[1] + t[2]) / total, 2) if total else 0.0
+
+    def _note_history(self, hashrate, tallies):
+        """Every HISTORY_EVERY seconds remember the pool hashrate and share totals, for the dashboard graph."""
+        now = time.time()
+        with self.lock:
+            if now - self.history_at < HISTORY_EVERY:
+                return
+            self.history_at = now
+            acc = sum(t[0] for t in tallies.values())
+            rej = sum(t[1] + t[2] for t in tallies.values())
+            self.history.append((int(now), round(hashrate, 1), acc, rej))
+
+    def history_report(self):
+        """Samples for a graph: time, hashrate, and the share of shares rejected since the sample before."""
+        with self.lock:
+            pts = list(self.history)
+        out, prev = [], None
+        for t, hr, acc, rej in pts:
+            pct = 0.0
+            if prev is not None and (acc + rej) > (prev[0] + prev[1]):
+                pct = round(100.0 * (rej - prev[1]) / max(1, (acc + rej) - (prev[0] + prev[1])), 2)
+                pct = max(0.0, pct)
+            out.append({"t": t, "hashrate": hr, "reject_percent": pct})
+            prev = (acc, rej)
+        return out
+
     def stats(self):
         rates = self._worker_rates()
+        tallies = self._worker_tallies()
         miners = {}
         for (algo, w), (r, last) in rates.items():
             addr = w.split(".", 1)[0]
-            m = miners.setdefault((addr, algo), {"address": addr, "algo": algo, "algo_name": params.ALGOS[algo].name,
+            with self.lock:
+                solo = (algo, w) in self.solo_workers
+            m = miners.setdefault((addr, algo, solo), {"solo": solo,
+                                                       "address": addr, "algo": algo, "algo_name": params.ALGOS[algo].name,
                                                  "hashrate_estimate": 0.0, "workers": 0, "last_share": 0,
                                                  "_blocks_per_s": 0.0})
             m["hashrate_estimate"] += r
             m["_blocks_per_s"] += r / max(1, self.net_work.get(algo, 1))
             m["workers"] += 1
+            t = tallies.get((algo, w), [0, 0, 0, 0])
+            for k, name in enumerate(("accepted", "rejected", "stale", "duplicates")):
+                m[name] = m.get(name, 0) + t[k]
             m["last_share"] = max(m["last_share"], int(last))
-        total = sum(m["_blocks_per_s"] for m in miners.values())
+        totals_by_mode = collections.Counter()
+        for m in miners.values():
+            totals_by_mode[m["solo"]] += m["_blocks_per_s"]
         ranked = sorted(miners.values(), key=lambda m: -m["_blocks_per_s"])
         L = self.ledger
         with L.lock:
             for m in ranked:
+                total = totals_by_mode[m["solo"]]
                 m["share_percent"] = round(100 * m.pop("_blocks_per_s") / total, 2) if total else 0.0
                 m["hashrate_estimate"] = round(m["hashrate_estimate"], 1)
+                m["reject_percent"] = self._reject_percent([m["accepted"], m["rejected"], m["stale"], 0])
                 m["unpaid_fmt"] = fmt(L.balances.get(m["address"], 0))
-                m["lending_to"] = next((b for (ld, b), x in self.loans.items()
-                                        if ld == m["address"] and time.time() - x.get("last_share", 0) < 900), "")
         miner_list = ranked[:500]
+        worker_list = []
+        for (algo, w), (r, last) in sorted(rates.items(), key=lambda kv: -kv[1][0])[:500]:
+            t = tallies.get((algo, w), [0, 0, 0, 0])
+            worker_list.append({"address": w.split(".", 1)[0], "worker": w.split(".", 1)[1] if "." in w else "default",
+                                "algo_name": params.ALGOS[algo].name, "hashrate_estimate": round(r, 1),
+                                "accepted": t[0], "rejected": t[1], "stale": t[2], "duplicates": t[3],
+                                "reject_percent": self._reject_percent(t), "last_share": int(last)})
+        pool_t = [sum(t[k] for t in tallies.values()) for k in range(4)]
+        self._note_history(sum(r for r, _ in rates.values()), tallies)
         top = [{"address": m["address"], "hashrate_estimate": m["hashrate_estimate"], "workers": m["workers"],
                 "algo_name": m["algo_name"]} for m in ranked[:10]]
         per_algo = []
@@ -1498,11 +1570,6 @@ class Pool:
                              "hashrate_estimate": round(sum(rs), 1), "workers": len(rs),
                              "miners": len({m["address"] for m in ranked if m["algo"] == a}),
                              "network_difficulty": self.net_diff.get(a)})
-        now = time.time()
-        with self.lock:
-            loans = [dict(x, active=now - x.get("last_share", 0) < 900, algo_name=params.ALGOS[x["algo"]].name)
-                     for x in self.loans.values()]
-        loans.sort(key=lambda x: -x.get("last_share", 0))
         with L.lock:
             blocks = [dict({k: v for k, v in b.items() if k != "credits"},
                            miners_paid=b.get("miners_paid", len(b.get("credits") or {})))
@@ -1533,18 +1600,27 @@ class Pool:
                      "blocks_found": totals["blocks_found"], "blocks_confirmed": totals["blocks_confirmed"],
                      "blocks_orphaned": totals["blocks_orphaned"], "blocks_waiting": pending,
                      "total_paid_fmt": fmt(totals["paid"]), "unpaid_balances_fmt": fmt(unpaid),
-                     "payouts_confirming": sending, "loan_finder_percent": LOAN_FINDER_PERCENT,
+                     "payouts_confirming": sending,
+                     "solo_supported": True,
                      "pool_wallet": self.address, "uptime": int(time.time() - self.started),
                      "status": "ok" if not self.last_error else self.last_error},
             "network": {"name": self.network, "height": self.node_height},
-            "algos": per_algo, "loans": loans[:200],
-            "top_miners": top, "miner_list": miner_list, "blocks": blocks, "payments": payments,
+            "algos": per_algo,
+            "top_miners": top, "miner_list": miner_list, "worker_list": worker_list,
+            "shares": {"accepted": pool_t[0], "rejected": pool_t[1], "stale": pool_t[2], "duplicates": pool_t[3],
+                       "reject_percent": self._reject_percent(pool_t)},
+            "history": self.history_report(),
+            "blocks": blocks, "payments": payments,
         }
 
     def miner_stats(self, address):
         rates = self._worker_rates()
+        tallies = self._worker_tallies()
         workers = [{"worker": w.split(".", 1)[1] if "." in w else "default", "algo": params.ALGOS[a].name,
-                    "hashrate_estimate": round(r, 1), "last_share": int(last)}
+                    "hashrate_estimate": round(r, 1), "last_share": int(last),
+                    "accepted": tallies.get((a, w), [0] * 4)[0], "rejected": tallies.get((a, w), [0] * 4)[1],
+                    "stale": tallies.get((a, w), [0] * 4)[2],
+                    "reject_percent": self._reject_percent(tallies.get((a, w), [0] * 4))}
                    for (a, w), (r, last) in rates.items() if w.split(".", 1)[0] == address]
         L = self.ledger
         with L.lock:
@@ -1552,13 +1628,9 @@ class Pool:
             paid = L.paid.get(address, 0)
             pays = [dict(p, amount_fmt=fmt(p["amount"])) for p in L.payments if p["address"] == address][:20]
         imm = L.immature_of(address)
-        with self.lock:
-            lent = [dict(x) for x in self.loans.values() if x["lender"] == address]
-            borrowed = [dict(x) for x in self.loans.values() if x["borrower"] == address]
         return {"address": address, "workers": workers, "balance": bal, "balance_fmt": fmt(bal), "immature": imm,
                 "immature_fmt": fmt(imm), "paid": paid, "paid_fmt": fmt(paid),
                 "min_payout_fmt": fmt(self.cfg["min_payout"]), "payments": pays,
-                "lending_to": lent, "borrowing_from": borrowed,
                 "next_payout_in": max(0, int(self.next_payout_at - time.time())),
                 "payout_interval": int(self.cfg["payout_interval"]), "payout_note": self.payout_note,
                 "confirmations_to_credit": params.COINBASE_MATURITY + MATURITY_MARGIN}

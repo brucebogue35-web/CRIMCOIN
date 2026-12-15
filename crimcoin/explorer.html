@@ -31,6 +31,27 @@ th{color:var(--mut);font-weight:600}
 .pager{display:flex;gap:10px;align-items:center;margin-top:12px}
 nav{display:flex;gap:16px;font-size:14px}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 0 30px}
+
+html{background:#2a0066}
+body{background:transparent;text-shadow:0 1px 3px rgba(0,0,0,.85);--card:rgba(14,6,40,.5);--line:rgba(255,255,255,.34);--mut:#f0eaff}
+#psy{position:fixed;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none;
+background:conic-gradient(from 20deg at 45% 40%,#ff0080,#ff8c00,#ffe600,#00ff85,#00d4ff,#6a00ff,#ff00e6,#ff0080)}
+header{margin:10px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+main{max-width:none;padding:0 10px 12px}
+.card{box-shadow:0 4px 18px rgba(20,0,60,.35)}
+button{text-shadow:none}
+.pill{background:rgba(0,0,0,.45)}
+footer{color:#fff}
+/* ---- professional look: still horizontal stripes in deep colours, flat dark panels ---- */
+html{background:#0f1a2e repeating-linear-gradient(180deg,
+ #132a4f 0 56px,#0f464f 56px 112px,#272a5e 112px 168px,#143d33 168px 224px,#3b2447 224px 280px,#2c3b52 280px 336px) fixed}
+body{text-shadow:none;--card:rgba(11,16,29,.93);--line:rgba(255,255,255,.13);--mut:#aab4c8;--fg:#eef1f7;--gold:#e0b64a;color:var(--fg)}
+#fit,.blk,.famc{text-shadow:none}
+h1{background:none;animation:none;color:#fff;-webkit-text-fill-color:#fff;letter-spacing:.5px}
+header,.card{box-shadow:0 2px 10px rgba(0,0,0,.35);border-radius:10px}
+button{background:#2f66f3;color:#fff;border-radius:7px}
+.pill{background:rgba(255,255,255,.08)}
+header img{filter:none}
 </style></head><body>
 <header>
  <a href="#/"><img src="/logo.svg" alt="CRIM COIN logo"></a>
@@ -40,6 +61,7 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 0 30px}
 <main id="m"><div class="card muted">Loading...</div></main>
 <footer>CRIM COIN &middot; by Bruce Bogue &middot; <a href="https://github.com/brucebogue35-web/CRIMCOIN">GitHub</a></footer>
 <script>
+const $=id=>document.getElementById(id);
 const m=document.getElementById('m');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ago=t=>{const s=Math.max(0,Math.floor(Date.now()/1000-t));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'};
@@ -53,7 +75,7 @@ const fail=e=>{m.innerHTML=`<div class="card err">${esc(e.message||e)}</div>`};
 
 async function home(){
  const [info,rec]=await Promise.all([get('/info'),get('/recent?count=50')]);
- const algos=(info.algos||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.difficulty)}</td><td>${esc(Number(a.hashrate).toLocaleString())} H/s</td><td>${esc(a.blocks_recent)}</td></tr>`).join('');
+ const algos=(info.algos||[]).filter(a=>a.name==='kHeavyHash').map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.difficulty)}</td><td>${esc(Number(a.hashrate).toLocaleString())} H/s</td><td>${esc(a.blocks_recent)}</td></tr>`).join('');
  m.innerHTML=`<div class="card"><div class="tiles">
  <div class="tile"><div class="k">Height</div><div class="v">${esc(info.height)}</div></div>
  <div class="tile"><div class="k">Supply</div><div class="v">${esc(info.supply_fmt)}</div></div>

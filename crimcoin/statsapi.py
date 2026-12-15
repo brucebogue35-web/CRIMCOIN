@@ -56,6 +56,7 @@ def pool_endpoint(algo, node_algo, pool, height, public_host, last_found_at=None
             "miners": int(pa.get("miners") or 0),
             "workers": int(pa.get("workers") or 0),
             "fee_percent": p.get("fee_percent"),
+            "reject_percent": ((pool or {}).get("shares") or {}).get("reject_percent", 0.0) if p else None,
             "payout_scheme": "PPLNS",
             "min_payout": (p.get("min_payout") or 0) / params.COIN if p else None,
         },
@@ -75,7 +76,7 @@ def pool_endpoint(algo, node_algo, pool, height, public_host, last_found_at=None
     return out
 
 
-def summary(info, pool, public_host, explorer_url):
+def summary(info, pool, public_host, explorer_url, integrity=None):
     """One flat summary of coin and pool."""
     running = bool(pool and pool.get("running"))
     p = pool.get("pool", {}) if running else {}
@@ -99,7 +100,11 @@ def summary(info, pool, public_host, explorer_url):
                  "min_payout": (p.get("min_payout") or 0) / params.COIN if running else None,
                  "miners": p.get("miners", 0), "workers": p.get("workers", 0),
                  "blocks_found": p.get("blocks_found", 0), "blocks_24h": p.get("blocks_24h", 0),
-                 "last_block_at": p.get("last_block_at") or None},
+                 "last_block_at": p.get("last_block_at") or None,
+                 "shares_accepted": ((pool or {}).get("shares") or {}).get("accepted", 0) if running else 0,
+                 "shares_rejected": ((pool or {}).get("shares") or {}).get("rejected", 0) if running else 0,
+                 "reject_percent": ((pool or {}).get("shares") or {}).get("reject_percent", 0.0) if running else 0.0},
+        "integrity": integrity,
         "updated_at": _iso(time.time()),
     }
 

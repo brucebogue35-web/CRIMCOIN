@@ -190,6 +190,37 @@ class Backups(unittest.TestCase):
         mine(empty, Wallet.create().address)
         self.assertFalse(backup.BlockBackup(empty, self.safe, quiet).save())
 
+    def test_audit_reports_a_healthy_chain_and_backup(self):
+        b = backup.BlockBackup(self.chain, self.safe, quiet)
+        b.save()
+        a = b.audit()
+        self.assertTrue(a["ok"])
+        self.assertTrue(a["genesis_ok"] and a["official_checkpoints_ok"] and a["local_checkpoints_ok"])
+        self.assertTrue(a["backup_ok"])
+        self.assertEqual(a["backup_height"], self.chain.height)
+
+    def test_audit_catches_a_forged_checkpoint_and_a_stale_backup(self):
+        with mock.patch.object(params, "AUTO_CHECKPOINT_EVERY", 10):
+            c = Blockchain(tempfile.mkdtemp(), "regtest")
+            w = Wallet.create()
+            for _ in range(30):
+                mine(c, w.address)
+            safe = tempfile.mkdtemp()
+            b = backup.BlockBackup(c, safe, quiet)
+            b.save()
+            self.assertTrue(os.path.isfile(os.path.join(b.dir, "auto_checkpoints_latest.json")))  # checkpoints backed up
+            self.assertEqual(json.load(open(os.path.join(b.dir, "auto_checkpoints_latest.json")))["points"],
+                             {"10": c.main[10], "20": c.main[20]})
+            self.assertTrue(b.audit()["ok"])
+            with open(c.auto_path, "w") as f:
+                json.dump({"genesis": c.genesis.hash, "points": {"10": "00" * 32}}, f)
+            self.assertFalse(b.audit()["ok"])
+            self.assertFalse(b.audit()["local_checkpoints_ok"])
+            mine(c, w.address); mine(c, w.address)
+            for _ in range(25):
+                mine(c, w.address)
+            self.assertFalse(b.audit()["backup_ok"])          # 27 blocks newer than the backup
+
     def test_pool_balances_are_copied(self):
         path = os.path.join(self.data, "pool_state.json")
         with open(path, "w") as f:

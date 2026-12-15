@@ -10,7 +10,7 @@ COIN_NAME = "CRIM COIN"
 TICKER = "CRIM"
 ALGORITHM = "kHeavyHash (IceRiver KS)"
 DEVELOPER = "Bruce Bogue"
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 OWNER = "Bruce Bogue"                  # sole owner and developer of CRIM COIN
 
 # 1 CRIM = 100,000,000 grain (smallest unit)

@@ -84,6 +84,12 @@ class Node:
         return self.tracker.headers(self.chain.height, self.public_url)
 
     # ---------------------------------------------------------------- info
+    def _integrity(self):
+        try:
+            return self.backups.audit() if self.backups else None
+        except Exception:                       # the audit is only a report: it must never stop /info
+            return None
+
     def info(self):
         c = self.chain
         with c.lock:
@@ -124,6 +130,7 @@ class Node:
                     "known_peers": len(self.peers),
                     "stratum_port": params.DEFAULT_STRATUM_PORT,
                     "cumulative_work": c.work[tip.hash],
+                    "integrity": self._integrity(),
                     "fork_warning": c.fork_warning,
                     "algos": algos}
 
@@ -401,7 +408,7 @@ class Node:
             return h._send(200, dashboard_html(), "text/html; charset=utf-8")
         route = parts[0]
         if route in ("favicon.svg", "favicon.ico"):
-            return h._send(200, FAVICON, "image/svg+xml")
+            return h._send(200, page_html(LOGO_FILE), "image/svg+xml")
         if route == "explorer":
             return h._send(200, page_html(EXPLORER_FILE), "text/html; charset=utf-8")
         if route == "logo.svg":
@@ -535,7 +542,7 @@ class Node:
             base = f"http://{asked if ok else host + ':' + str(self.port)}"
         if parts == ["stats"]:
             pool = self.pool_stats()
-            return h._send(200, statsapi.summary(self.info(), pool, host, base + "/explorer"))
+            return h._send(200, statsapi.summary(self.info(), pool, host, base + "/explorer", self._integrity()))
         if parts == ["v1", "pools"]:
             return h._send(200, statsapi.index(base, params.allowed_algos(self.chain.net)))
         if len(parts) == 3 and parts[:2] == ["v1", "pool"]:

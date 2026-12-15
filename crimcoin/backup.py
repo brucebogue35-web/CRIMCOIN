@@ -37,6 +37,7 @@ class BlockBackup:
         self.dir = os.path.join(root, f"{chain.network}_{chain.genesis.hash[:8]}")
         self.latest = os.path.join(self.dir, "blocks_latest.jsonl.gz")
         self.saved_tip = None
+        self.saved_at = None
 
     def _read(self, path):
         """The blocks in one backup file; stops quietly at the first damaged part."""
@@ -105,8 +106,45 @@ class BlockBackup:
         _keep_newest(os.path.join(self.dir, "blocks_2*.gz"))
         with open(meta, "w", encoding="utf-8") as f:
             f.write(str(len(blocks)))
+        try:                                   # keep the local checkpoints next to the blocks they pin
+            if os.path.isfile(c.auto_path):
+                shutil.copyfile(c.auto_path, os.path.join(self.dir, "auto_checkpoints_latest.json"))
+        except OSError:
+            pass
         self.saved_tip = tip
+        self.saved_at = time.time()
         return True
+
+    def audit(self):
+        """A plain report on whether the chain, its checkpoints and its backup agree. Read only."""
+        from . import params
+        c = self.chain
+        with c.lock:
+            height = c.height
+            main = list(c.main)
+            genesis_ok = c.genesis.hash == (params.MAINNET_GENESIS_HASH if c.network == "mainnet" else c.genesis.hash)
+            official = params.CHECKPOINTS.get(c.network, {})
+            official_ok = all(h < len(main) and main[h] == v for h, v in official.items() if h <= height)
+            auto = c._read_auto()
+        auto_ok = all(h < len(main) and main[h] == v for h, v in auto.items())
+        try:
+            with open(os.path.join(self.dir, "height.txt"), encoding="utf-8") as f:
+                backup_height = int(f.read())
+        except (OSError, ValueError):
+            backup_height = 0
+        try:
+            age = int(time.time() - os.path.getmtime(self.latest))
+        except OSError:
+            age = None
+        every = params.AUTO_CHECKPOINT_EVERY
+        return {"genesis_ok": genesis_ok, "official_checkpoints_ok": official_ok,
+                "checkpoint_every": every, "local_checkpoints": len(auto),
+                "last_checkpoint_height": max(auto) if auto else 0,
+                "next_checkpoint_height": ((height - params.MAX_REORG_DEPTH) // every + 1) * every + params.MAX_REORG_DEPTH,
+                "local_checkpoints_ok": auto_ok,
+                "backup_height": backup_height, "backup_age_seconds": age,
+                "backup_ok": backup_height >= height - 20 and age is not None and age < 3 * EVERY_SECONDS + 60,
+                "ok": bool(genesis_ok and official_ok and auto_ok)}
 
 
 def save_pool_state(path, root):

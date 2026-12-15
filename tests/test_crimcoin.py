@@ -440,7 +440,7 @@ class AsicPool(unittest.TestCase):
         for m in self.miners:
             m.sock.close()
 
-    def test_hashrate_loan_splits_70_30(self):
+    def test_old_loan_password_keeps_all_earnings(self):
         stats = free_port()
         node, url = self.node("a", stats)
         ports = self.start_pool(url, stats)
@@ -449,10 +449,9 @@ class AsicPool(unittest.TestCase):
         self.assertTrue(self.asic.connect(lender.address + ".rig1", "x,loanto=" + borrower.address))
         self.mine_until(node, self.asic, 3)
         w = self.pool.ledger.window_weights(1 << 40)
-        self.assertGreater(w[borrower.address], 0)
-        self.assertAlmostEqual(w[borrower.address] / (w[borrower.address] + w[lender.address]), 0.70, places=2)
-        loans = http_json(url + "/pool")["loans"]
-        self.assertEqual((loans[0]["lender"], loans[0]["borrower"]), (lender.address, borrower.address))
+        self.assertGreater(w[lender.address], 0)
+        self.assertNotIn(borrower.address, w)
+        self.assertNotIn("loans", http_json(url + "/pool"))
         ks = http_json(url + "/api/v1/pool/crim-kheavyhash")              # tracker-site format
         self.assertGreaterEqual(ks["pool"]["miners"], 1)
         self.assertGreater(ks["pool"]["hashrate"], 0)
@@ -498,6 +497,68 @@ class AsicPool(unittest.TestCase):
         before = ks.job
         self.pool._send_job(sess, clean=False)
         self.assertEqual(ks.job, before)
+
+    def test_solo_block_goes_to_the_finder_only(self):
+        stats = free_port()
+        node, url = self.node("a", stats)
+        ports = self.start_pool(url, stats)
+        pooled, solo = Wallet.create(), Wallet.create()
+        self.pool.ledger.add_share(pooled.address, 1 << 32, 1 << 32)      # a pool miner with work already in
+        self.asic = FakeKS(ports[1])
+        self.assertTrue(self.asic.connect(solo.address + ".rig1", "solo"))
+        self.mine_until(node, self.asic, 2)
+        self.assertNotIn(solo.address, self.pool.ledger.window_weights(1 << 40))   # not in the shared window
+        for b in self.pool.ledger.blocks:
+            self.assertTrue(b["solo"])
+            self.assertEqual(b["miners_paid"], 1)
+        for rec in self.pool.ledger.pending:
+            self.assertEqual(list(rec["credits"]), [solo.address])
+            self.assertEqual(rec["credits"][solo.address], rec["reward"] - rec["reward"] // 100)
+        st = http_json(url + "/pool")
+        self.assertTrue(st["pool"]["solo_supported"])
+        self.assertEqual([(m["address"], m["solo"]) for m in st["miner_list"]], [(solo.address, True)])
+
+    def test_share_tallies_survive_disconnect_and_show_in_stats(self):
+        stats = free_port()
+        node, url = self.node("a", stats)
+        ports = self.start_pool(url, stats)
+        w = Wallet.create()
+        ks = FakeKS(ports[1])
+        self.assertTrue(ks.connect(w.address + ".rigA"))
+        self.mine_until(node, ks, 3)
+        # a share for a job that does not exist is counted as stale on that worker
+        stale_before = http_json(url + "/pool")["shares"]["stale"]    # mining itself can leave a few stale shares
+        bad = ks.call("mining.submit", [ks.login, "no-such-job", "0" * 16])
+        self.assertEqual(bad["error"][0], 21)
+        st = http_json(url + "/pool")
+        wl = [x for x in st["worker_list"] if x["worker"] == "rigA"]
+        self.assertEqual(len(wl), 1)
+        self.assertGreaterEqual(wl[0]["accepted"], 3)
+        self.assertEqual(st["shares"]["stale"], stale_before + 1)
+        self.assertEqual(wl[0]["stale"], st["shares"]["stale"])
+        self.assertGreater(wl[0]["reject_percent"], 0)
+        self.assertEqual(st["shares"]["accepted"], wl[0]["accepted"])
+        self.assertIsInstance(st["history"], list)
+        miner = [m for m in st["miner_list"] if m["address"] == w.address][0]
+        self.assertEqual((miner["accepted"], miner["stale"]), (wl[0]["accepted"], wl[0]["stale"]))
+        accepted, stale = wl[0]["accepted"], wl[0]["stale"]
+        # after the rig disconnects its tally stays in the pool totals
+        ks.close()
+        deadline = time.time() + 10
+        while time.time() < deadline and self.pool.sessions:
+            time.sleep(0.1)
+        tallies = self.pool._worker_tallies()
+        self.assertEqual(tallies[(1, w.address + ".rigA")][0], accepted)
+        self.assertEqual(tallies[(1, w.address + ".rigA")][2], stale)
+
+    def test_pool_history_samples_hashrate(self):
+        stats = free_port()
+        node, url = self.node("a", stats)
+        self.start_pool(url, stats)
+        self.pool.history.extend([(1000, 5.0, 10, 0), (1030, 6.0, 20, 1), (1060, 7.0, 30, 1)])
+        h = self.pool.history_report()
+        self.assertEqual([p["reject_percent"] for p in h], [0.0, round(100 * 1 / 11, 2), 0.0])
+        self.assertEqual(h[-1]["hashrate"], 7.0)
 
     def test_bad_login_and_bad_share(self):
         stats = free_port()

@@ -327,7 +327,6 @@ def cmd_pool(a):
     except RuntimeError as e:
         sys.exit(str(e))
     log("ASIC settings: use the URL for your miner's family (listed above), Worker <your address>.rig1, Password x")
-    log("Lend hashrate: Password loanto=<their address> (they get 70%, you keep 30%)")
     try:
         pool.start(block=True)
     except OSError as e:

@@ -2,7 +2,7 @@
 
 # CRIM COIN (CRIM)
 
-**A kHeavyHash proof-of-work coin for IceRiver KS ASIC miners.** Created by Bruce Bogue, Auckland, New Zealand. Version 2.2.0.
+**A kHeavyHash proof-of-work coin for IceRiver KS ASIC miners.** Created by Bruce Bogue, Auckland, New Zealand. Version 2.3.0.
 
 > **Early release.** Tested live with an IceRiver KS0. Since the latest pool update, fewer than 1 in 20 of its shares are rejected.
 
@@ -50,11 +50,7 @@ Write down your old pool settings before you change them.
 
 - **Explorer:** http://118.82.186.227:29420/explorer - blocks, transactions, addresses and top holders. Every node has one at `/explorer`.
 - **Dashboard:** http://118.82.186.227:29420/
-- **Stats API (JSON):** `/api/stats` for the coin and pool, and `/api/v1/pools` for the pool endpoint in the format pool-tracking sites such as MiningBoard read.
-
-## Lend hashrate (70 / 30)
-
-Set your miner's password to `loanto=<their CRIM address>`. What your miner earns is then split: **70% to them, 30% to you**. Set the password back to `x` to stop.
+- **Stats API (JSON):** `/api/stats` for the coin and pool (including accepted and rejected shares and a chain-integrity report), and `/api/v1/pools` for the pool endpoint in the format pool-tracking sites such as MiningBoard read.
 
 ## Join the network and run a node
 
@@ -98,7 +94,13 @@ Run `11_CHECK_CODE_SEAL.bat`. It confirms the program files match the ones signe
 
 ## Backups and checkpoints
 
-The node backs up the blocks, and the pool backs up its balances, to `CRIMCOIN_BACKUPS` every 10 minutes. Wallet files are **not** backed up. Every 1200 blocks the node records a local checkpoint to speed up restarts.
+The node backs up the blocks, and the pool backs up its balances, to `CRIMCOIN_BACKUPS` every 10 minutes. Wallet files are **not** backed up. Every 1200 blocks the node records a local checkpoint to speed up restarts, and the checkpoints are backed up next to the blocks. The dashboard shows whether the genesis block, the official checkpoints, the local checkpoints and the backup all agree.
+
+## What is new in 2.3.0
+
+- Pool: every worker's accepted, rejected and stale shares are counted and kept after it disconnects; the dashboard shows a reject percentage per miner and a pool hashrate graph.
+- Chain safety: a read-only integrity check (genesis, official checkpoints, local checkpoints, backup age) on the dashboard and in `/api/stats`. No consensus rule changed, so existing blocks and wallets are unaffected.
+- Program files are covered by the lock (`dist/lock`), as before.
 
 ## Tests
 
